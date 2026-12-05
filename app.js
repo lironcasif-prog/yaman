@@ -334,7 +334,7 @@ function chordSpans(line, n, nm, used){
     return esc(p);
   }).join('');
 }
-function render(text, n, nm, used){
+function render(text, n, nm, used, fix){
   const L = text.replace(/\r/g,'').split('\n'); const out = [];
   for(let i=0;i<L.length;i++){
     const line = L[i];
@@ -342,6 +342,7 @@ function render(text, n, nm, used){
     const sec = section(line);
     if(sec !== null){ if(sec) out.push(`<div class="sec" dir="auto">${esc(sec)}</div>`); continue; }
     if(/\[[^\]]+\]/.test(line) && line.match(/\[([^\]]+)\]/g).some(b=>isChord(b.slice(1,-1).trim()))){
+      if(fix){ out.push(fixLine(i, line, used)); continue; }
       const parts = line.split(/\[([^\]]+)\]/); let h = parts[0] ? `<span class="cp"><b class="ch"></b><span>${esc(parts[0])}</span></span>` : '';
       for(let j=1;j<parts.length;j+=2){
         const c = isChord(parts[j].trim()) ? tp(parts[j].trim(),n,nm) : parts[j]; used.add(c);
@@ -356,9 +357,109 @@ function render(text, n, nm, used){
       } else out.push(`<div class="cl" dir="ltr">${chordSpans(line,n,nm,used)}</div>`);
       continue;
     }
-    out.push(`<div class="ly">${esc(line)}</div>`);
+    out.push(fix && !/\[[^\]]+\]/.test(line) ? fixLine(i, line, used) : `<div class="ly">${esc(line)}</div>`);
   }
   return out.join('');
+}
+
+/* ---------- chord fixing: move, rename, add and delete chords on the sheet ---------- */
+let fixSel = null, fixUndo = [], chPending = null, fixDrag = null, fixDragged = false;
+function splitLine(line){
+  const chords = []; let text = '', last = 0, m; const re = /\[([^\]]+)\]/g;
+  while((m = re.exec(line))){ text += line.slice(last, m.index); chords.push({pos:text.length, name:m[1]}); last = re.lastIndex; }
+  return {text: text + line.slice(last), chords};
+}
+function joinLine(ln){
+  ln.chords = ln.chords.map((c,i)=>({c,i})).sort((a,b)=>a.c.pos-b.c.pos || a.i-b.i).map(x=>x.c);
+  let out = '', at = 0;
+  for(const c of ln.chords){ c.pos = Math.max(0, Math.min(ln.text.length, c.pos)); out += ln.text.slice(at, c.pos) + '[' + c.name + ']'; at = c.pos; }
+  return out + ln.text.slice(at);
+}
+function fixLine(li, line, used){
+  const {text, chords} = splitLine(line); let h = '';
+  const first = chords.length ? chords[0].pos : text.length;
+  if(first > 0 || !chords.length) h += `<span class="cp"><b class="ch"></b><span class="tx" data-off="0">${esc(text.slice(0, first))}</span></span>`;
+  chords.forEach((c,j)=>{
+    const end = j+1 < chords.length ? chords[j+1].pos : text.length, seg = text.slice(c.pos, end);
+    if(isChord(c.name.trim())) used.add(c.name.trim());
+    h += `<span class="cp"><b class="ch${fixSel && fixSel.li===li && fixSel.ci===j ? ' sel' : ''}" data-ci="${j}">${esc(c.name)}</b><span class="tx" data-off="${c.pos}"${seg?'':' data-e="1"'}>${esc(seg || ' ')}</span></span>`;
+  });
+  return `<div class="ly fixln" data-li="${li}">${h}</div>`;
+}
+function fixApply(li, fn){
+  const id = st.cur, c = chartOf(id); if(!c) return;
+  const before = c.t.replace(/\r/g,''), L = before.split('\n'); if(L[li] == null) return;
+  const ln = splitLine(L[li]), keep = fn(ln); L[li] = joinLine(ln);
+  const t = L.join('\n');
+  if(t !== before){
+    const next = {...localCharts, [id]:{t, k:c.k||'', capo:c.capo||0, at:Date.now(), by:null}};
+    if(!LS.set('charts', next)) return;
+    fixUndo.push({id, prev: localCharts[id] || null}); if(fixUndo.length > 100) fixUndo.shift();
+    localCharts = next;
+  }
+  fixSel = keep ? {li, ci: ln.chords.indexOf(keep)} : null;
+  drawSheet(true);
+}
+function fixUndoLast(){
+  const u = fixUndo.pop(); if(!u) return toast('אין מה לבטל');
+  const next = {...localCharts}; if(u.prev) next[u.id] = u.prev; else delete next[u.id];
+  if(!LS.set('charts', next)) return;
+  localCharts = next; fixSel = null;
+  if(u.id === st.cur) drawSheet(true);
+}
+const fixMove = d => fixSel && fixApply(fixSel.li, ln=>{ const c = ln.chords[fixSel.ci]; if(c) c.pos += d; return c; });
+const fixMoveTo = (sel, pos) => fixApply(sel.li, ln=>{ const c = ln.chords[sel.ci]; if(c) c.pos = pos; return c; });
+const fixDelete = () => fixSel && fixApply(fixSel.li, ln=>{ ln.chords.splice(fixSel.ci, 1); return null; });
+function fixRename(){
+  if(!fixSel) return; const sel = fixSel, c = chartOf(st.cur);
+  const cur = splitLine(c.t.replace(/\r/g,'').split('\n')[sel.li] || '').chords[sel.ci]; if(!cur) return;
+  askChord('שינוי אקורד', cur.name, name=>fixApply(sel.li, ln=>{ const x = ln.chords[sel.ci]; if(x) x.name = name; return x; }));
+}
+/* Mirrors every chord on the line, for lines whose chords were read in the wrong direction. */
+function fixFlip(){
+  if(!fixSel) return;
+  fixApply(fixSel.li, ln=>{
+    ln.chords.reverse();
+    for(const c of ln.chords){ let p = Math.max(0, ln.text.length - c.pos); while(p > 0 && !/\s/.test(ln.text[p-1])) p--; c.pos = p; }
+    return null;
+  });
+}
+function askChord(title, value, cb){
+  chPending = cb; $('#chTitle').textContent = title; $('#chName').value = value;
+  const c = chartOf(st.cur), found = (c && c.t.match(/\[([^\]]+)\]/g)) || [];
+  const quick = [...new Set(found.map(x=>x.slice(1,-1).trim()).filter(isChord))].slice(0, 16);
+  $('#chQuick').innerHTML = quick.map(n=>`<button type="button" class="chip" data-q="${esc(n)}" dir="ltr">${esc(n)}</button>`).join('');
+  $('#chDlg').showModal(); $('#chName').select();
+}
+function submitChord(){
+  let v = $('#chName').value.trim().replace(/[\[\]]/g,''); if(v) v = v[0].toUpperCase() + v.slice(1);
+  if(!isChord(v)) return toast('זה לא נראה כמו אקורד. למשל Am, G7 או F#m');
+  const cb = chPending; chPending = null; $('#chDlg').close(); if(cb) cb(v);
+}
+function caretOffset(x, y){
+  let node, off = 0;
+  if(document.caretPositionFromPoint){ const p = document.caretPositionFromPoint(x, y); if(p){ node = p.offsetNode; off = p.offset; } }
+  else if(document.caretRangeFromPoint){ const r = document.caretRangeFromPoint(x, y); if(r){ node = r.startContainer; off = r.startOffset; } }
+  const el = node && (node.nodeType === 3 ? node.parentElement : node), tx = el && el.closest && el.closest('.fixln .tx');
+  if(!tx) return null;
+  return {li: +tx.closest('.fixln').dataset.li, pos: +tx.dataset.off + (node.nodeType === 3 && !tx.dataset.e ? off : 0)};
+}
+function exportFixes(){
+  const ids = Object.keys(localCharts).filter(id=>byId(id) && localCharts[id].t && localCharts[id].t.trim());
+  if(!ids.length) return toast('אין עדיין תיקונים לייצא');
+  const txt = ids.map(id=>{ const s = byId(id), c = localCharts[id];
+    return `{title: ${s.title}}\n{artist: ${s.artist}}\n` + (c.k ? `{key: ${c.k}}\n` : '') + (c.capo ? `{capo: ${c.capo}}\n` : '') + c.t.trim() + '\n'; }).join('\n{new_song}\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type:'text/plain'})); a.download = 'chord-fixes.cho';
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  toast(`יוצאו ${ids.length} דפים מתוקנים לקובץ chord-fixes.cho`);
+}
+function fixBar(){
+  const off = fixSel ? '' : 'disabled';
+  return `<div class="fixbar" role="toolbar" aria-label="תיקון אקורדים">
+    <p class="hint">${fixSel ? 'גררו את האקורד, הזיזו בחצים, או לחצו על מקום בשורה כדי להעביר אותו לשם.' : 'לחצו על אקורד כדי לבחור אותו, או על מקום במילים כדי להוסיף אקורד. האקורדים מוצגים בסולם המקורי.'}</p>
+    <div class="grp"><button id="fxR" aria-label="הזזה ימינה" ${off}>→</button><button id="fxL" aria-label="הזזה שמאלה" ${off}>←</button></div>
+    <button class="btn" id="fxName" ${off}>שינוי אקורד</button><button class="btn" id="fxDel" ${off}>מחיקה</button><button class="btn" id="fxFlip" ${off}>היפוך השורה</button>
+    <button class="btn" id="fxUndo" ${fixUndo.length ? '' : 'disabled'}>ביטול פעולה</button><button class="btn" id="fxExport">ייצוא תיקונים</button><button class="btn red" id="fxDone">סיום</button></div>`;
 }
 
 /* ---------- list ---------- */
@@ -414,7 +515,7 @@ function drawSheet(keepScroll){
     return;
   }
   const c = chartOf(s.id), n = trMap[s.id]||0, nm = names(c&&c.k, n), used = new Set();
-  const body = c && c.t && c.t.trim() ? render(c.t, n, nm, used) : '';
+  const body = c && c.t && c.t.trim() ? (st.fix ? render(c.t, 0, names(c.k, 0), used, true) : render(c.t, n, nm, used)) : '';
   const key = c && c.k ? tp(c.k, n, nm) : '';
   const ji = jam.indexOf(s.id);
   const q = enc(s.title.replace(/\(.*?\)/g,'') + ' ' + (s.artist.includes('להשלים')?'':s.artist.split('/')[0]));
@@ -441,6 +542,7 @@ function drawSheet(keepScroll){
       <div class="grp" ${view==='source'?'hidden':''}><button id="trD" aria-label="חצי טון למטה">−</button><span class="v" id="trV">${n?'סולם '+esc(key||n):'סולם מקורי'}</span><button id="trU" aria-label="חצי טון למעלה">+</button></div>
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <div class="grp spdgrp"><button id="spD" aria-label="גלילה איטית יותר" ${durMap[s.id]?'disabled':''}>−</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" aria-label="גלילה מהירה יותר" ${durMap[s.id]?'disabled':''}>+</button></div>
+      ${body && view!=='source' ? `<button id="fixT" class="btn ${st.fix?'on':''}" aria-pressed="${!!st.fix}">תיקון אקורדים</button>` : ''}
       <button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>
       <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox"><span>גודל הכתב</span><div class="grp"><button id="fsD" aria-label="הקטנה">א−</button><button id="fsU" aria-label="הגדלה">א+</button></div>
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
@@ -453,7 +555,7 @@ function drawSheet(keepScroll){
     ${body && st.diag && diagrams?`<aside class="chordrack"><h2>אקורדים לשיר</h2><p>לחצו על אקורד להאזנה</p><div class="diag">${diagrams}</div></aside>`:''}
     <div class="score">${body?`<div class="txt ${st.two?'two':''}" dir="${s.lang==='en'?'ltr':'rtl'}">${body}</div>`:'<p class="note">אפשר להוסיף לשיר מילים ואקורדים משלכם בעריכה, או לייבא דף נגינה שיש לכם רשות להשתמש בו.</p>'}</div>
     </div>
-    <footer>${links}</footer></div>${ji>=0 ? navHtml(ji) : ''}`;
+    <footer>${links}</footer></div>${ji>=0 ? navHtml(ji) : ''}${st.fix && body ? fixBar() : ''}`;
   if(!keepScroll) el.scrollTop = 0;
   if(hasSrc && view!=='chart') drawSource();
 }
@@ -537,7 +639,7 @@ function navHtml(i){
 }
 function openSong(id, opts={}){
   if(!byId(id)) return;
-  if(st.cur !== id){ st.doc = 0; st.page = 0; }
+  if(st.cur !== id){ st.doc = 0; st.page = 0; st.fix = false; fixSel = null; }
   st.cur = id; stopScroll();
   if(location.hash !== '#song-'+id) history.replaceState(null,'','#song-'+id);
   document.body.classList.add('reading');
@@ -692,6 +794,7 @@ document.addEventListener('click', e=>{
   if(d.up) { const i=+d.up; if(i>0){ [jam[i-1],jam[i]]=[jam[i],jam[i-1]]; saveJam(); } return; }
   if(d.down) { const i=+d.down; if(i<jam.length-1){ [jam[i+1],jam[i]]=[jam[i],jam[i+1]]; saveJam(); } return; }
   if(d.sound) return playChord(d.sound);
+  if(d.q) { $('#chName').value = d.q; return submitChord(); }
   if(d.f) { st.f=d.f; return drawList(); }
   if(d.view) { stopScroll(); st.view=d.view; LS.set('view',st.view); return drawSheet(true); }
   const id = t.id, s = st.cur;
@@ -706,6 +809,10 @@ document.addEventListener('click', e=>{
     fsU(){ st.fs=Math.min(34,st.fs+2); LS.set('fs',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
     fsD(){ st.fs=Math.max(13,st.fs-2); LS.set('fs',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
     scr(){ st.scrolling?stopScroll():startScroll(); },
+    fixT(){ stopScroll(); st.fix = !st.fix; fixSel = null; drawSheet(true); }, fxDone(){ st.fix = false; fixSel = null; drawSheet(true); },
+    fxR(){ fixMove(byId(s).lang==='en' ? 1 : -1); }, fxL(){ fixMove(byId(s).lang==='en' ? -1 : 1); },
+    fxName: fixRename, fxDel: fixDelete, fxFlip: fixFlip, fxUndo: fixUndoLast, fxExport: exportFixes,
+    chCancel(){ chPending = null; $('#chDlg').close(); },
     spU(){ nudgeSpeed(1); }, spD(){ nudgeSpeed(-1); },
     dgT(){ st.diag=!st.diag; drawSheet(true); }, twoT(){ st.two=!st.two; drawSheet(true); },
     jamT(){ toggleJam(s); }, edit: openEditor,
@@ -744,6 +851,14 @@ document.addEventListener('change', e=>{
 narrow.addEventListener('change', ()=>{ if(st.cur && srcIds.has(st.cur) && st.view==='both'){ stopScroll(); drawSheet(true); } });
 document.addEventListener('keydown', e=>{
   if(e.target.closest('input,textarea,select,dialog')) return;
+  if(st.fix && (e.ctrlKey || e.metaKey) && e.key==='z'){ e.preventDefault(); return fixUndoLast(); }
+  if(st.fix && fixSel && !e.ctrlKey && !e.metaKey && !e.altKey){
+    const rtl = byId(st.cur)?.lang !== 'en';
+    if(e.key==='ArrowLeft' || e.key==='ArrowRight'){ e.preventDefault(); return fixMove((e.key==='ArrowRight') === rtl ? -1 : 1); }
+    if(e.key==='Delete' || e.key==='Backspace'){ e.preventDefault(); return fixDelete(); }
+    if(e.key==='Enter'){ e.preventDefault(); return fixRename(); }
+    if(e.key==='Escape'){ fixSel = null; return drawSheet(true); }
+  }
   if(!e.ctrlKey && !e.metaKey && !e.altKey && st.cur){
     if(e.key==='+' || e.key==='='){ e.preventDefault(); return nudgeSpeed(1); }
     if(e.key==='-' || e.key==='_'){ e.preventDefault(); return nudgeSpeed(-1); }
@@ -756,6 +871,41 @@ document.addEventListener('keydown', e=>{
 });
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
+$('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });
+$('#sheet').addEventListener('click', e=>{
+  if(!st.fix || e.target.closest('button,a,summary')) return;
+  if(fixDragged){ fixDragged = false; return; }
+  const ch = e.target.closest('.fixln .ch[data-ci]');
+  if(ch){
+    const sel = {li:+ch.closest('.fixln').dataset.li, ci:+ch.dataset.ci};
+    fixSel = fixSel && fixSel.li===sel.li && fixSel.ci===sel.ci ? null : sel;
+    return drawSheet(true);
+  }
+  const hit = caretOffset(e.clientX, e.clientY);
+  if(hit && fixSel && hit.li === fixSel.li) return fixMoveTo(fixSel, hit.pos);
+  if(hit) return askChord('הוספת אקורד', '', name=>fixApply(hit.li, ln=>{ const c = {pos:hit.pos, name}; ln.chords.push(c); return c; }));
+  if(fixSel){ fixSel = null; drawSheet(true); }
+});
+$('#sheet').addEventListener('pointerdown', e=>{
+  const ch = st.fix && e.target.closest('.fixln .ch[data-ci]'); if(!ch) return;
+  fixDrag = {ch, x:e.clientX, moved:false, sel:{li:+ch.closest('.fixln').dataset.li, ci:+ch.dataset.ci}};
+  try { ch.setPointerCapture(e.pointerId); } catch(err) {}
+});
+$('#sheet').addEventListener('pointermove', e=>{
+  if(!fixDrag) return; const dx = e.clientX - fixDrag.x;
+  if(Math.abs(dx) > 6) fixDrag.moved = true;
+  if(fixDrag.moved) fixDrag.ch.style.transform = `translateX(${dx}px)`;
+});
+const endFixDrag = e=>{
+  if(!fixDrag) return; const d = fixDrag; fixDrag = null; d.ch.style.transform = '';
+  if(!d.moved || e.type === 'pointercancel') return;
+  fixDragged = true; setTimeout(()=>{ fixDragged = false; }, 300);
+  const r = d.ch.nextElementSibling.getBoundingClientRect();
+  const hit = caretOffset(e.clientX, r.top + r.height/2);
+  if(hit && hit.li === d.sel.li) fixMoveTo(d.sel, hit.pos);
+};
+$('#sheet').addEventListener('pointerup', endFixDrag);
+$('#sheet').addEventListener('pointercancel', endFixDrag);
 $('#nsForm').addEventListener('submit', async e=>{
   e.preventDefault();
   const s = {title:$('#nsTitle').value.trim().slice(0,120), artist:$('#nsArtist').value.trim().slice(0,120), lang:$('#nsLang').value==='en'?'en':'he', at:Date.now(), by:null};
