@@ -22,6 +22,6 @@
 .gallery-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px}
 .gallery-grid figure {margin:0}
 .gallery-grid a {display:block; border-radius:8px}
-.gallery-grid img,.gallery-grid video {display:block; width:100%; aspect-ratio:16/10; object-fit:contain; background:#161310; border-radius:8px}
+.gallery-grid img,.gallery-grid video {display:block; width:100%; height:auto; aspect-ratio:16/10; object-fit:contain; background:#161310; border-radius:8px}
 .gallery-grid figcaption {padding-top:9px; color:#d7c4ab; font-size:.9375rem}
 @media(max-width:600px){.gallery-grid {grid-template-columns:1fr; gap:24px}}
