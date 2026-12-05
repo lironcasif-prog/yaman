@@ -334,12 +334,29 @@ function chordSpans(line, n, nm, used){
     return esc(p);
   }).join('');
 }
+/* A standalone chord row with bar lines: "|: Am G | F E :| x2" becomes a row of bar boxes. */
+function barsHtml(line, n, nm, used){
+  const rp = line.match(/\s+(?:\(?\s*[xX×]\s*(\d+)\s*\)?|(\d+)\s*[xX×])\s*$/);
+  const core = rp ? line.slice(0, rp.index) : line, times = rp ? (rp[1] || rp[2]) : '';
+  const parts = core.trim().split(/(\|\|:|\|:|:\|\||:\||\|\||\|)/);
+  const bl = p => `<span class="bl${/:/.test(p) ? ' rp' : ''}">${p.includes(':') ? (p.startsWith(':') ? ':‖' : '‖:') : p.length > 1 ? '‖' : ''}</span>`;
+  /* each bar keeps its closing bar line (and the row's opening one) so a row never wraps onto a lone line */
+  const cells = []; let lead = '';
+  parts.forEach((p, i)=>{
+    if(i % 2){ if(cells.length) cells[cells.length-1] += bl(p); else lead += bl(p); return; }
+    if(p.trim()){ cells.push(lead + `<span class="bar">${chordSpans(p.trim(), n, nm, used)}</span>`); lead = ''; }
+  });
+  if(times && cells.length) cells[cells.length-1] += `<span class="times">×${esc(times)}</span>`;
+  return `<div class="bars" dir="ltr">${cells.map(c=>`<span class="cell">${c}</span>`).join('')}</div>`;
+}
 function render(text, n, nm, used, fix){
   const L = text.replace(/\r/g,'').split('\n'); const out = [];
+  if(fix && !section(L.find(l=>l.trim()) || '')) out.push(insBtn(0));
   for(let i=0;i<L.length;i++){
     const line = L[i];
     if(!line.trim()){ out.push('<div class="sp"></div>'); continue; }
     const sec = section(line);
+    if(fix && sec) out.push(insBtn(i));
     if(sec !== null){ if(sec) out.push(`<div class="sec" dir="auto">${esc(sec)}</div>`); continue; }
     if(/\[[^\]]+\]/.test(line) && line.match(/\[([^\]]+)\]/g).some(b=>isChord(b.slice(1,-1).trim()))){
       if(fix){ out.push(fixLine(i, line, used)); continue; }
@@ -354,11 +371,15 @@ function render(text, n, nm, used, fix){
       const nx = L[i+1];
       if(nx && nx.trim() && section(nx)===null && !chordLine(nx) && !/\[[^\]]+\]/.test(nx)){
         out.push(`<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line,n,nm,used)}</div><div class="ly">${esc(nx)}</div></div></div>`); i++;
-      } else out.push(`<div class="cl" dir="ltr">${chordSpans(line,n,nm,used)}</div>`);
+      } else {
+        const row = line.includes('|') ? barsHtml(line,n,nm,used) : `<div class="cl" dir="ltr">${chordSpans(line,n,nm,used)}</div>`;
+        out.push(fix ? `<div class="instr" data-instr="${i}" role="button" tabindex="0" title="עריכת הקטע">${row}</div>` : row);
+      }
       continue;
     }
     out.push(fix && !/\[[^\]]+\]/.test(line) ? fixLine(i, line, used) : `<div class="ly">${esc(line)}</div>`);
   }
+  if(fix) out.push(insBtn(L.length));
   return out.join('');
 }
 
@@ -387,18 +408,24 @@ function fixLine(li, line, used){
   return `<div class="ly fixln" data-li="${li}">${h}</div>`;
 }
 function fixApply(li, fn){
-  const id = st.cur, c = chartOf(id); if(!c) return;
-  const before = c.t.replace(/\r/g,''), L = before.split('\n'); if(L[li] == null) return;
-  const ln = splitLine(L[li]), keep = fn(ln); L[li] = joinLine(ln);
-  const t = L.join('\n');
+  let ln, keep;
+  if(!fixText(L=>{ if(L[li] == null) return false; ln = splitLine(L[li]); keep = fn(ln); L[li] = joinLine(ln); })) return;
+  fixSel = keep ? {li, ci: ln.chords.indexOf(keep)} : null;
+  drawSheet(true);
+}
+/* Applies fn to the chart's lines and saves the result as the personal chart, with undo. */
+function fixText(fn){
+  const id = st.cur, c = chartOf(id); if(!c) return false;
+  const before = c.t.replace(/\r/g,''), L = before.split('\n');
+  if(fn(L) === false) return false;
+  const t = L.join('\n').replace(/\n{3,}/g, '\n\n');
   if(t !== before){
     const next = {...localCharts, [id]:{t, k:c.k||'', capo:c.capo||0, at:Date.now(), by:null}};
     if(!LS.set('charts', next)) return;
     fixUndo.push({id, prev: localCharts[id] || null}); if(fixUndo.length > 100) fixUndo.shift();
     localCharts = next;
   }
-  fixSel = keep ? {li, ci: ln.chords.indexOf(keep)} : null;
-  drawSheet(true);
+  return true;
 }
 function fixUndoLast(){
   const u = fixUndo.pop(); if(!u) return toast('אין מה לבטל');
@@ -453,10 +480,58 @@ function exportFixes(){
   document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
   toast(`יוצאו ${ids.length} דפים מתוקנים לקובץ chord-fixes.cho`);
 }
+/* ---------- instrumental parts: a named section with rows of chords in bars ---------- */
+let instrAt = null;
+const insBtn = i => `<button type="button" class="insbtn" data-ins="${i}">+ קטע אינסטרומנטלי</button>`;
+const isRow = l => l != null && l.trim() && section(l) === null && chordLine(l) && !/\[[^\]]+\]/.test(l);
+function instrBlock(L, li){
+  let start = li; while(start > 0 && isRow(L[start-1])) start--;
+  let end = li; while(isRow(L[end+1])) end++;
+  const head = start > 0 ? section(L[start-1]) : null;
+  return {from: head ? start - 1 : start, to: end, name: head || '', rows: L.slice(start, end + 1)};
+}
+function openInstr(at){
+  const L = (chartOf(st.cur)?.t || '').replace(/\r/g,'').split('\n');
+  const b = at.edit != null ? instrBlock(L, at.edit) : null;
+  instrAt = b ? {...at, from:b.from, to:b.to} : at;
+  $('#inTitle').textContent = b ? 'עריכת קטע אינסטרומנטלי' : 'קטע אינסטרומנטלי חדש';
+  $('#inName').value = b ? b.name : 'סולו';
+  $('#inBars').value = b ? b.rows.map(r=>r.trim()).join('\n') : '';
+  $('#inDel').hidden = !b;
+  $('#inDlg').showModal(); (b ? $('#inBars') : $('#inName')).focus();
+}
+function barRow(raw){
+  let line = raw.trim().replace(/\s+/g, ' '); if(!line) return '';
+  const rp = line.match(/\s*(?:\(?\s*[xX×]\s*(\d+)\s*\)?|(\d+)\s*[xX×])\s*$/);
+  let core = rp ? line.slice(0, rp.index).trim() : line, times = rp ? (rp[1] || rp[2]) : '';
+  if(!core.includes('|')) core = core.split(' ').join(' | ');
+  if(!/^(\|\|?:?)/.test(core)) core = '| ' + core;
+  if(!/(:?\|\|?)$/.test(core)) core += ' |';
+  core = core.replace(/\s*(\|\|:|\|:|:\|\||:\||\|\||\|)\s*/g, ' $1 ').trim();
+  return core + (times && +times > 1 ? ' x' + times : '');
+}
+function saveInstr(e){
+  e.preventDefault();
+  const name = $('#inName').value.trim().replace(/[\[\]{}#]/g, '').slice(0, 40) || 'סולו';
+  const rows = $('#inBars').value.split('\n').map(barRow).filter(Boolean);
+  if(!rows.length) return toast('כתבו לפחות שורה אחת של אקורדים');
+  const bad = rows.find(r=>!chordLine(r)); if(bad) return toast('לא כל מה שנכתב הוא אקורד: ' + bad);
+  const at = instrAt, block = ['# ' + name, ...rows];
+  fixText(L=>{
+    if(at.edit != null) L.splice(at.from, at.to - at.from + 1, ...block);
+    else { const i = Math.min(at.ins, L.length); L.splice(i, 0, ...(i > 0 && L[i-1].trim() ? [''] : []), ...block, ...(i < L.length && L[i].trim() ? [''] : [])); }
+  });
+  instrAt = null; fixSel = null; $('#inDlg').close(); drawSheet(true);
+}
+function deleteInstr(){
+  const at = instrAt; if(!at || at.edit == null) return;
+  fixText(L=>{ L.splice(at.from, at.to - at.from + 1); });
+  instrAt = null; $('#inDlg').close(); drawSheet(true);
+}
 function fixBar(){
   const off = fixSel ? '' : 'disabled';
   return `<div class="fixbar" role="toolbar" aria-label="תיקון אקורדים">
-    <p class="hint">${fixSel ? 'גררו את האקורד, הזיזו בחצים, או לחצו על מקום בשורה כדי להעביר אותו לשם.' : 'לחצו על אקורד כדי לבחור אותו, או על מקום במילים כדי להוסיף אקורד. האקורדים מוצגים בסולם המקורי.'}</p>
+    <p class="hint">${fixSel ? 'גררו את האקורד, הזיזו בחצים, או לחצו על מקום בשורה כדי להעביר אותו לשם.' : 'לחצו על אקורד כדי לבחור אותו, או על מקום במילים כדי להוסיף אקורד. לחיצה על שורת תיבות עורכת אותה. האקורדים מוצגים בסולם המקורי.'}</p>
     <div class="grp"><button id="fxR" aria-label="הזזה ימינה" ${off}>→</button><button id="fxL" aria-label="הזזה שמאלה" ${off}>←</button></div>
     <button class="btn" id="fxName" ${off}>שינוי אקורד</button><button class="btn" id="fxDel" ${off}>מחיקה</button><button class="btn" id="fxFlip" ${off}>היפוך השורה</button>
     <button class="btn" id="fxUndo" ${fixUndo.length ? '' : 'disabled'}>ביטול פעולה</button><button class="btn" id="fxExport">ייצוא תיקונים</button><button class="btn red" id="fxDone">סיום</button></div>`;
@@ -795,6 +870,8 @@ document.addEventListener('click', e=>{
   if(d.down) { const i=+d.down; if(i<jam.length-1){ [jam[i+1],jam[i]]=[jam[i],jam[i+1]]; saveJam(); } return; }
   if(d.sound) return playChord(d.sound);
   if(d.q) { $('#chName').value = d.q; return submitChord(); }
+  if(d.ins != null && st.fix) return openInstr({ins:+d.ins});
+  if(d.nm) { $('#inName').value = d.nm; return; }
   if(d.f) { st.f=d.f; return drawList(); }
   if(d.view) { stopScroll(); st.view=d.view; LS.set('view',st.view); return drawSheet(true); }
   const id = t.id, s = st.cur;
@@ -813,6 +890,7 @@ document.addEventListener('click', e=>{
     fxR(){ fixMove(byId(s).lang==='en' ? 1 : -1); }, fxL(){ fixMove(byId(s).lang==='en' ? -1 : 1); },
     fxName: fixRename, fxDel: fixDelete, fxFlip: fixFlip, fxUndo: fixUndoLast, fxExport: exportFixes,
     chCancel(){ chPending = null; $('#chDlg').close(); },
+    inCancel(){ instrAt = null; $('#inDlg').close(); }, inDel: deleteInstr,
     spU(){ nudgeSpeed(1); }, spD(){ nudgeSpeed(-1); },
     dgT(){ st.diag=!st.diag; drawSheet(true); }, twoT(){ st.two=!st.two; drawSheet(true); },
     jamT(){ toggleJam(s); }, edit: openEditor,
@@ -872,9 +950,12 @@ document.addEventListener('keydown', e=>{
 $('#sheet').addEventListener('wheel', ()=>{ if(st.scrolling){ acc=0; } }, {passive:true});
 $('#edForm').addEventListener('submit', saveChart);
 $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); });
+$('#inForm').addEventListener('submit', saveInstr);
+$('#sheet').addEventListener('keydown', e=>{ const r = st.fix && e.key==='Enter' && e.target.closest('.instr'); if(r){ e.preventDefault(); openInstr({edit:+r.dataset.instr}); } });
 $('#sheet').addEventListener('click', e=>{
   if(!st.fix || e.target.closest('button,a,summary')) return;
   if(fixDragged){ fixDragged = false; return; }
+  const ir = e.target.closest('.instr'); if(ir) return openInstr({edit:+ir.dataset.instr});
   const ch = e.target.closest('.fixln .ch[data-ci]');
   if(ch){
     const sel = {li:+ch.closest('.fixln').dataset.li, ci:+ch.dataset.ci};
