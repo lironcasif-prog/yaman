@@ -161,3 +161,11 @@ body.stage .top, body.stage .side, body.stage .head, body.stage .chordrack, body
 body.stage main {grid-template-columns:minmax(0,1fr)}
 body.stage .sheetwrap {display:block}
 body.stage .body {max-width:none; padding-inline:clamp(16px,4vw,72px)}
+/* intro and other chord-only rows start at the right edge on Hebrew sheets, like the lyrics */
+.txt[dir=rtl] > .cl, .txt[dir=rtl] > .instr > .cl {text-align:right}
+/* a thin banner: the photo stays as atmosphere, the song gets the room */
+.head {padding:10px clamp(16px,3vw,48px) 12px; background-position:left 40%}
+.head h1 {font-size:clamp(1.5rem,2.6vw,2.3rem); letter-spacing:-.03em; margin:0}
+.head .by {font-size:.85rem}.songline {gap:8px 14px}.songinfo {margin-top:4px; gap:8px; font-size:.8rem}
+@media (max-width:700px){.head {padding:8px 14px 10px}.head h1 {font-size:1.45rem}.head .back {min-height:28px; padding:2px 8px; font-size:.8rem; margin-bottom:4px}}
+.head .ttl {display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 12px}
