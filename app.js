@@ -204,6 +204,15 @@ let added = LS.get("songs", []);
 let localCharts = LS.get('charts', {});
 let jam = LS.get('jam', []);
 let trMap = LS.get('tr', {});
+/* Per-song scrolling: a saved speed, or the song's length so the page ends with the song. */
+let spdMap = LS.get('spd', {});
+let durMap = LS.get('dur', {});
+const fmtDur = sec => sec ? `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}` : '';
+function parseDur(v){
+  const m = String(v).trim().match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/); if(!m) return 0;
+  const sec = m[2]===undefined ? +m[1]*60 : +m[1]*60 + +m[2];
+  return sec>=20 && sec<=1800 ? sec : 0;
+}
 let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs',22), two:false, diag:true, speed:0, scrolling:false,
   view:LS.get('view','both'), doc:0, page:0, zoom:1};
 
@@ -413,7 +422,9 @@ function drawSheet(keepScroll){
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>
       <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox"><span>גודל הכתב</span><div class="grp"><button id="fsD" aria-label="הקטנה">א−</button><button id="fsU" aria-label="הגדלה">א+</button></div>
-      <label for="spd">מהירות גלילה</label><input type="range" id="spd" min="1" max="10" value="${st.speed||4}">
+      <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
+      <label for="spd">מהירות גלילה</label><input type="range" id="spd" min="1" max="10" value="${spdMap[s.id]||st.speed||4}" ${durMap[s.id]?'disabled':''}>
+      <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נשמרת לשיר הזה.'}</p>
       <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button><button class="btn" id="full">מסך מלא</button></div></details>
     </div></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
@@ -518,10 +529,15 @@ function openSong(id, opts={}){
 let raf=0, acc=0, last=0;
 function step(t){
   const el=$('#sheet'); if(!st.scrolling) return;
-  if(last){ acc += (t-last)/1000 * (8 + (st.speed||4)*9); const px=Math.floor(acc); if(px){ el.scrollTop += px; acc -= px; } }
+  if(last){ acc += (t-last)/1000 * scrollRate(el); const px=Math.floor(acc); if(px){ el.scrollTop += px; acc -= px; } }
   last=t;
   if(el.scrollTop + el.clientHeight >= el.scrollHeight - 2){ stopScroll(); return; }
   raf=requestAnimationFrame(step);
+}
+function scrollRate(el){
+  const dur = durMap[st.cur];
+  if(dur) return Math.max(2, (el.scrollHeight - el.clientHeight) / dur);
+  return 8 + (spdMap[st.cur]||st.speed||4)*9;
 }
 function startScroll(){ st.scrolling=true; last=0; acc=0; raf=requestAnimationFrame(step); const b=$('#scr'); if(b){ b.textContent='עצירה'; b.setAttribute('aria-pressed','true'); } }
 function stopScroll(){ st.scrolling=false; cancelAnimationFrame(raf); const b=$('#scr'); if(b){ b.textContent='גלילה'; b.setAttribute('aria-pressed','false'); } }
@@ -640,9 +656,16 @@ document.addEventListener('click', e=>{
 });
 document.addEventListener('input', e=>{
   if(e.target.id==='q'){ st.q=e.target.value; drawList(); }
-  if(e.target.id==='spd'){ st.speed=+e.target.value; }
+  if(e.target.id==='spd'){ st.speed=+e.target.value; if(st.cur){ spdMap[st.cur]=st.speed; LS.set('spd',spdMap); } }
 });
 document.addEventListener('change', e=>{
+  if(e.target.id==='dur' && st.cur){
+    const v = e.target.value.trim(), sec = parseDur(v);
+    if(v && !sec){ toast('אורך שיר בדקות ושניות, למשל 3:45'); e.target.value = fmtDur(durMap[st.cur]); return; }
+    if(sec) durMap[st.cur]=sec; else delete durMap[st.cur];
+    LS.set('dur',durMap); drawSheet(true);
+    toast(sec ? `הגלילה תימשך ${fmtDur(sec)} דקות` : 'הגלילה חזרה למהירות הידנית');
+  }
   if(e.target.id==='srcDoc'){ st.doc=+e.target.value; st.page=0; drawSource(); }
 });
 narrow.addEventListener('change', ()=>{ if(st.cur && srcIds.has(st.cur) && st.view==='both') drawSheet(true); });
