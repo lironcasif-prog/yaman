@@ -8,8 +8,8 @@
 .band-description {max-width:510px; font-size:clamp(1rem,1.4vw,1.2rem); line-height:1.8; color:#e4d9ca; margin:0 0 16px}
 .band-cta {display:inline-block; background:#ecc588; color:#302216; text-decoration:none; font-weight:700; font-size:1rem; padding:13px 25px; border-radius:6px; margin-top:18px}
 .band-cta:hover {background:#f5d8a8}
-.band-photo {margin:0; overflow:hidden; border-radius:8px; background:#191411; aspect-ratio:4/5}
-.band-photo img {width:100%; height:100%; display:block; object-fit:cover; object-position:19% center}
+.band-photo {margin:0; overflow:hidden; border-radius:8px; background:#191411; aspect-ratio:4/3}
+.band-photo img {width:100%; height:100%; display:block; object-fit:cover; object-position:center}
 .band-footer {border-top:1px solid #514234; color:#bfae98; font-size:.875rem; padding:20px clamp(20px,5vw,80px)}
 @media(max-width:780px){
   .band-main {padding-top:30px}.band-intro {grid-template-columns:1fr; gap:30px}
