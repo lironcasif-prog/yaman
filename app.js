@@ -191,7 +191,9 @@ const PRACTICE_CHART = {k:'Am', t:`# בית
 [F]עוד סיבוב אחד, [C]תן לבס לענות
 [Dm]עוד סיבוב אחד, [Am]והחדר מתחיל לנוע`};
 
-const SEED = {};
+/* charts.js carries the band's own charts; a personal edit in this browser still wins. */
+const BAND = (typeof window !== 'undefined' && window.BAND_CHARTS) || {};
+const SEED = BAND.charts || {};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -214,6 +216,8 @@ const LS = {
 };
 const parse = (txt, lang) => txt.split('\n').map(l => {const [id,title,artist,p]=l.split('|');return {id,title,artist,lang:id==='x1'?'he':lang,plays:+(p||1)}});
 const base = [...parse(SONGS_HE,'he'), ...parse(SONGS_EN,'en')];
+base.push(...(BAND.songs || []).filter(s => !base.some(b => b.id === s.id)));
+const baseIds = new Set(base.map(s => s.id));
 
 let added = LS.get("songs", []);
 
@@ -238,7 +242,7 @@ let srcIds = new Set();
 const SP = window.SourcePages;
 const narrow = matchMedia('(max-width:820px)');
 
-const all = () => [base.find(s=>s.id==="x1"), ...added, ...pkgSongs, ...base.filter(s=>s.id!=="x1")];
+const all = () => [base.find(s=>s.id==="x1"), ...added, ...pkgSongs.filter(s=>!baseIds.has(s.id)), ...base.filter(s=>s.id!=="x1")];
 const byId = id => id === PRACTICE.id ? PRACTICE : all().find(s => s.id === id);
 const chartOf = id => localCharts[id] || (id === PRACTICE.id ? PRACTICE_CHART : SEED[id]) || null;
 const hasChart = id => { const c = chartOf(id); return !!(c && c.t && c.t.trim()); };
@@ -421,7 +425,7 @@ function drawSheet(keepScroll){
     <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a></div>`;
   const src = localCharts[s.id] ? 'local' : SEED[s.id] ? 'seed' : '';
   const hasSrc = srcIds.has(s.id), view = viewFor(s.id);
-  const credit = view==='source' ? 'מילים ואקורדים מדף המקור' : src==='local' ? 'גרסה אישית' : s.id===PRACTICE.id ? 'מילים וליווי מקוריים לתרגול' : s.id==='x1' && body ? 'ליווי מוצע לג׳אם' : s.id==='e91' && body ? 'האקורדים של לירון' : body ? 'שלד אקורדים' : hasSrc ? 'דף מקור בלבד' : 'טרם נוסף דף נגינה';
+  const credit = view==='source' ? 'מילים ואקורדים מדף המקור' : src==='local' ? 'גרסה אישית' : s.id===PRACTICE.id ? 'מילים וליווי מקוריים לתרגול' : s.id==='x1' && body ? 'ליווי מוצע לג׳אם' : s.id==='e91' && body ? 'האקורדים של לירון' : src==='seed' ? 'דף הנגינה של הלהקה' : body ? 'שלד אקורדים' : hasSrc ? 'דף מקור בלבד' : 'טרם נוסף דף נגינה';
   const seg = hasSrc ? `<div class="grp seg" role="group" aria-label="מה להציג">${[['chart','דף אקורדים'],['source','דף מקור'],['both','זה לצד זה']]
     .map(([v,l])=>`<button data-view="${v}" class="${v==='both'?'wideonly':''}" aria-pressed="${view===v}">${l}</button>`).join('')}</div>` : '';
   const diagrams = [...used].map(box).join('');
@@ -510,7 +514,7 @@ async function importSources(files){
   }
   const pkg = SP.parsePackage(objects, atob);
   stopScroll();
-  const own = new Set(pkgSongs.map(x=>x.id));
+  const own = new Set(pkgSongs.filter(x=>!baseIds.has(x.id)).map(x=>x.id));
   const plan = SP.planImport(pkg, all().filter(x=>!own.has(x.id)), norm);
   const ids = Object.keys(plan.sources);
   if(!ids.length){ out.textContent = 'לא נמצאו דפי מקור שמתאימים לשירים בספרייה. בחרו את קובץ העמודים יחד עם קובץ השירים.'; return; }
