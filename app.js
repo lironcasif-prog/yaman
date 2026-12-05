@@ -373,7 +373,7 @@ function visible(){
     if(st.f==='src'&&!srcIds.has(s.id)) return false;
     if(st.f==='hot'&&s.plays<2) return false;
     return !q || norm(s.title+' '+s.artist).includes(q);
-  });
+  }).sort((a,b)=>hasChart(b.id)-hasChart(a.id));
 }
 function rowHtml(s, i){
   const c = chartOf(s.id), inJam = jam.includes(s.id);
