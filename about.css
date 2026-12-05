@@ -1,0 +1,18 @@
+.band-page {display:flex; flex-direction:column; min-height:100dvh; height:auto; overflow:auto; background:#221f1c; color:#fff8ec}
+.band-brand {font-size:clamp(1.1rem,2vw,1.6rem); font-weight:800; letter-spacing:-.035em; color:inherit; text-decoration:none}
+.band-nav {margin-inline-start:auto; color:#f3d4a8; text-underline-offset:5px; font-size:.9375rem}
+.band-main {display:block; flex:1; padding:clamp(30px,6vw,90px) clamp(20px,5vw,80px)}
+.band-intro {max-width:1400px; margin:auto; display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:clamp(30px,5vw,80px)}
+.band-eyebrow {color:#dfb577; font-size:1rem; margin:0 0 20px}
+.band-copy h1 {font-size:clamp(2.8rem,5.5vw,5.8rem); font-weight:800; letter-spacing:-.055em; line-height:1.05; margin:0 0 30px; text-wrap:balance}
+.band-description {max-width:510px; font-size:clamp(1rem,1.4vw,1.2rem); line-height:1.8; color:#e4d9ca; margin:0 0 16px}
+.band-cta {display:inline-block; background:#ecc588; color:#302216; text-decoration:none; font-weight:700; font-size:1rem; padding:13px 25px; border-radius:6px; margin-top:18px}
+.band-cta:hover {background:#f5d8a8}
+.band-photo {margin:0; overflow:hidden; border-radius:8px; background:#191411; aspect-ratio:4/5}
+.band-photo img {width:100%; height:100%; display:block; object-fit:cover; object-position:19% center}
+.band-footer {border-top:1px solid #514234; color:#bfae98; font-size:.875rem; padding:20px clamp(20px,5vw,80px)}
+@media(max-width:780px){
+  .band-main {padding-top:30px}.band-intro {grid-template-columns:1fr; gap:30px}
+  .band-copy h1 {font-size:clamp(2.6rem,10vw,4rem); margin-bottom:22px}
+  .band-photo {aspect-ratio:4/3}
+}

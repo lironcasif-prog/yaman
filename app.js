@@ -914,8 +914,6 @@ document.addEventListener('click', e=>{
     stageT(){ setStage(!st.stage); },
     full(){ const el=document.documentElement; try{ if(document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(()=>toast('מסך מלא לא זמין כאן')); }catch(err){ toast('מסך מלא לא זמין כאן'); } },
     prevS(){ const i=jam.indexOf(s); if(i>0) openSong(jam[i-1]); }, nextS(){ const i=jam.indexOf(s); if(i>=0&&jam[i+1]) openSong(jam[i+1]); },
-    aboutOpen(){ $('#aboutDlg').showModal(); },
-    aboutClose(){ $('#aboutDlg').close(); },
     importBook(){ $('#book').showModal(); },
     srcOpen(){ $('#srcResult').textContent = srcIds.size ? `בדפדפן הזה שמורים דפי מקור ל־${srcIds.size} שירים.` : ''; $('#srcClear').hidden = !srcIds.size; $('#srcDlg').showModal(); },
     srcDone(){ $('#srcDlg').close(); },
