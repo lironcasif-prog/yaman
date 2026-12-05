@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="top">
-<div class="record" aria-hidden="true"><i></i></div><div class="brandwrap"><p class="brand">דא יאמן וחסרי הרגש</p><span>חדר הג׳אם</span></div>
+<div class="record" aria-hidden="true"><i></i></div><div class="brandwrap"><p class="brand">דא יאמן וחסרי הרגש</p><span>חדר הג׳אם</span><button class="about-link" id="aboutOpen" aria-haspopup="dialog">מי אנחנו</button></div>
 <div class="tools"><button class="tb" id="rand">שיר בהפתעה</button><button class="tb primary" id="newSong">＋ שיר חדש</button></div>
 </header>
 <main>
@@ -29,6 +29,12 @@
   </section>
 </main>
 
+<dialog id="aboutDlg" class="about-dialog" aria-labelledby="aboutTitle"><div class="dlg">
+  <h2 id="aboutTitle">מי אנחנו</h2>
+  <p>אנחנו דא יאמן וחסרי הרגש, חבורת חברים שמנגנת יחד בשביל המוזיקה, החברות והכיף. נפגשים לג׳אמים, חוזרים לקלאסיקות רוק ולקאברים ישראליים, ומשאירים מקום לאלתור ולצחוקים.</p>
+  <p>גיטרות, בס, תופים וקלידים. מוזיקה טובה וחברות שממשיכה גם אחרי האקורד האחרון.</p>
+  <button class="btn" id="aboutClose">חזרה לג׳אם</button>
+</div></dialog>
 <dialog id="ed"><form class="dlg" id="edForm">
   <h2 id="edTitle">עריכת אקורדים</h2>
   <div class="r">

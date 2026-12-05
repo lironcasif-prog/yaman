@@ -186,3 +186,9 @@ body.stage .body {max-width:none; padding-inline:clamp(16px,4vw,72px)}
 
 /* Bar rows inside a chart reuse the .bar name; keep them out of the sticky song bar styling. */
 .bars .bar {position:static; z-index:auto; background:none}
+
+.about-link {border:0; background:transparent; color:#f3d4a8; font-size:.875rem; padding:3px 0; margin-inline-start:12px; text-decoration:underline; text-underline-offset:3px}
+.about-dialog {max-width:540px}
+.about-dialog .dlg {gap:18px; padding:28px}
+.about-dialog p {line-height:1.8}
+.about-dialog .btn {justify-self:start}
