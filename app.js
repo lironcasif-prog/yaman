@@ -229,7 +229,7 @@ function parseDur(v){
   const sec = m[2]===undefined ? +m[1]*60 : +m[1]*60 + +m[2];
   return (m[2]===undefined || +m[2]<60) && sec>=20 && sec<=1800 ? sec : 0;
 }
-let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs',22), two:false, diag:true, speed:0, scrolling:false,
+let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs',22), two:false, diag:true, scrolling:false,
   view:LS.get('view','source'), doc:0, page:0, zoom:1};
 
 /* Songs and page images from a local source package (IndexedDB, see sources.js). */
@@ -436,11 +436,11 @@ function drawSheet(keepScroll){
     <div class="bar"><div class="ctl">${seg}
       <div class="grp" ${view==='source'?'hidden':''}><button id="trD" aria-label="חצי טון למטה">−</button><span class="v" id="trV">${n?'סולם '+esc(key||n):'סולם מקורי'}</span><button id="trU" aria-label="חצי טון למעלה">+</button></div>
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
+      <div class="grp spdgrp"><button id="spD" aria-label="גלילה איטית יותר" ${durMap[s.id]?'disabled':''}>−</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" aria-label="גלילה מהירה יותר" ${durMap[s.id]?'disabled':''}>+</button></div>
       <button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>
       <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox"><span>גודל הכתב</span><div class="grp"><button id="fsD" aria-label="הקטנה">א−</button><button id="fsU" aria-label="הגדלה">א+</button></div>
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
-      <label for="spd">מהירות גלילה</label><input type="range" id="spd" min="1" max="10" value="${spdMap[s.id]||4}" ${durMap[s.id]?'disabled':''}>
-      <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נשמרת לשיר הזה.'}</p>
+      <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נקבעת בכפתורי + ו־− (גם במקלדת) ונשמרת לשיר הזה.'}</p>
       <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button><button class="btn" id="full">מסך מלא</button></div></details>
     </div></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
@@ -554,6 +554,14 @@ function step(t){
     return;
   }
   raf=requestAnimationFrame(step);
+}
+function speedLabel(id){ return durMap[id] ? 'לפי אורך' : 'מהירות '+(spdMap[id]||4); }
+function nudgeSpeed(d){
+  const id = st.cur; if(!id) return;
+  if(durMap[id]) return toast('הגלילה מותאמת לאורך השיר. מחקו את האורך ב"תצוגה" כדי לקבוע מהירות.');
+  const v = Math.max(1, Math.min(10, (spdMap[id]||4)+d));
+  spdMap[id]=v; LS.set('spd',spdMap);
+  const el=$('#spV'); if(el) el.textContent=speedLabel(id);
 }
 function scrollRate(el){
   const dur = durMap[st.cur];
@@ -694,6 +702,7 @@ document.addEventListener('click', e=>{
     fsU(){ st.fs=Math.min(34,st.fs+2); LS.set('fs',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
     fsD(){ st.fs=Math.max(13,st.fs-2); LS.set('fs',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
     scr(){ st.scrolling?stopScroll():startScroll(); },
+    spU(){ nudgeSpeed(1); }, spD(){ nudgeSpeed(-1); },
     dgT(){ st.diag=!st.diag; drawSheet(true); }, twoT(){ st.two=!st.two; drawSheet(true); },
     jamT(){ toggleJam(s); }, edit: openEditor,
     full(){ const el=document.documentElement; try{ if(document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(()=>toast('מסך מלא לא זמין כאן')); }catch(err){ toast('מסך מלא לא זמין כאן'); } },
@@ -717,7 +726,6 @@ document.addEventListener('click', e=>{
 });
 document.addEventListener('input', e=>{
   if(e.target.id==='q'){ st.q=e.target.value; drawList(); }
-  if(e.target.id==='spd'){ st.speed=+e.target.value; if(st.cur){ spdMap[st.cur]=st.speed; LS.set('spd',spdMap); } }
 });
 document.addEventListener('change', e=>{
   if(e.target.id==='dur' && st.cur){
@@ -731,7 +739,12 @@ document.addEventListener('change', e=>{
 });
 narrow.addEventListener('change', ()=>{ if(st.cur && srcIds.has(st.cur) && st.view==='both'){ stopScroll(); drawSheet(true); } });
 document.addEventListener('keydown', e=>{
-  if(e.target.closest('input,textarea,select,dialog,button,summary,a')) return;
+  if(e.target.closest('input,textarea,select,dialog')) return;
+  if(!e.ctrlKey && !e.metaKey && !e.altKey && st.cur){
+    if(e.key==='+' || e.key==='='){ e.preventDefault(); return nudgeSpeed(1); }
+    if(e.key==='-' || e.key==='_'){ e.preventDefault(); return nudgeSpeed(-1); }
+  }
+  if(e.target.closest('button,summary,a')) return;
   const i = jam.indexOf(st.cur);
   if(e.key==='ArrowLeft' && i>=0 && jam[i+1]) openSong(jam[i+1]);
   else if(e.key==='ArrowRight' && i>0) openSong(jam[i-1]);
