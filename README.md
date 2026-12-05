@@ -10,6 +10,9 @@ A static, Hebrew-first rehearsal songbook. From the repository root, run
   existing edits are skipped, not overwritten.
 - Imported and edited charts and setlists stay in storage for this browser and
   URL origin. They do not sync or ship with this repository.
+- `charts.js` holds the band's chord charts, which every visitor sees. A chart
+  edited or imported in a browser takes priority over it there. Source pages
+  (scans) are never part of this repository.
 
 Run the dependency-free import smoke test with `node --test tests/songbook.test.cjs`.
 

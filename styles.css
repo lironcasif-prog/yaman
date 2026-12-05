@@ -138,3 +138,4 @@ dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12p
 .view-both .diag {display:flex; flex-wrap:wrap}.view-both .dg {flex:0 0 72px}
 .settingsbox .hint {grid-column:span 2; margin:0}
 .settingsbox input:disabled {opacity:.45}
+.grp button:disabled {opacity:.4; cursor:default}
