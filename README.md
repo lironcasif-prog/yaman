@@ -42,6 +42,27 @@ new-songs file (`[{id, title, artist, lang}]`), or one combined
   personal charts, imported charts or the setlist. Songs without a source keep
   the regular chart view.
 
+## Jam recordings
+
+The **הקלטות** tab plays the band's jam recordings from a folder on this device,
+for example the shared Google Drive folder synced to the computer. Choose the
+folder once with **בחירת תיקיית ההקלטות**.
+
+- Every audio file (MP3, M4A, WAV, OGG, FLAC, MP4) at the top of the folder, and
+  every top-level subfolder, is one recording. The date comes from its name, such
+  as `14.9.18 א` or `ג'אם 12.9.19`, and recordings from the same date become one
+  jam with several parts. Jams are listed newest first, grouped by year.
+- The player at the bottom keeps playing while you open songs. It has play and
+  pause, 15 seconds back and forward, the previous and next part, and a seek bar.
+  It also works from the lock screen and media keys. The place in each recording
+  is remembered in this browser.
+- Files are played where they are. Nothing is uploaded, copied or sent to the
+  network. In Chrome and Edge the browser remembers the folder and asks once per
+  visit to read it again. Other browsers ask for the folder each visit.
+  **שכחת התיקייה** forgets it, and never deletes a recording.
+- Recordings are never part of this repository or the site: `.gitignore`
+  excludes audio files.
+
 Keep reference files and converted pages local: no source PDFs or slide decks,
-rendered pages, base64 data, imported songbooks, private URLs, or group chat
+rendered pages, base64 data, imported songbooks, recordings, private URLs, or group chat
 exports in Git, the PR, or a deployment. Tests use synthetic data only.
