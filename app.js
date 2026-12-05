@@ -225,7 +225,11 @@ let localCharts = LS.get('charts', {});
 let jam = LS.get('jam', []);
 let trMap = LS.get('tr', {});
 /* Per-song scrolling: a saved speed, or the song's length so the page ends with the song. */
-let spdMap = LS.get('spd', {});
+/* Speed levels 1-12. Levels 1-2 are slower than anything before; older saved levels (1-10) move up by two. */
+let spdMap = LS.get('spd2', null);
+if(!spdMap){ spdMap = {}; for(const [k,v] of Object.entries(LS.get('spd', {}))) spdMap[k] = Math.min(12, (+v||4)+2); LS.set('spd2', spdMap); }
+const SPD_DEFAULT = 6, SPD_MAX = 12;
+const speedPx = v => v===1 ? 4 : v===2 ? 9 : 8 + (v-2)*9;
 let durMap = LS.get('dur', {});
 const fmtDur = sec => sec ? `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}` : '';
 function parseDur(v){
@@ -233,7 +237,7 @@ function parseDur(v){
   const sec = m[2]===undefined ? +m[1]*60 : +m[1]*60 + +m[2];
   return (m[2]===undefined || +m[2]<60) && sec>=20 && sec<=1800 ? sec : 0;
 }
-let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs',22), two:false, diag:true, scrolling:false,
+let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs2',28), stage:false, two:false, diag:true, scrolling:false,
   view:LS.get('view','source'), doc:0, page:0, zoom:1};
 
 /* Songs and page images from a local source package (IndexedDB, see sources.js). */
@@ -617,12 +621,14 @@ function drawSheet(keepScroll){
       <div class="grp" ${view==='source'?'hidden':''}><button id="trD" aria-label="חצי טון למטה">−</button><span class="v" id="trV">${n?'סולם '+esc(key||n):'סולם מקורי'}</span><button id="trU" aria-label="חצי טון למעלה">+</button></div>
       <button id="scr" class="btn scrollbtn" aria-pressed="${st.scrolling}">${st.scrolling?'עצירה':'גלילה'}</button>
       <div class="grp spdgrp"><button id="spD" aria-label="גלילה איטית יותר" ${durMap[s.id]?'disabled':''}>−</button><span class="v" id="spV">${speedLabel(s.id)}</span><button id="spU" aria-label="גלילה מהירה יותר" ${durMap[s.id]?'disabled':''}>+</button></div>
+      <div class="grp" ${view==='source'?'hidden':''}><button id="fsD" aria-label="הקטנת הכתב">א−</button><button id="fsU" aria-label="הגדלת הכתב">א+</button></div>
+      <button id="stageT" class="btn ${st.stage?'on':''}" aria-pressed="${st.stage}">${st.stage?'יציאה ממסך מלא':'מסך מלא'}</button>
       ${body && view!=='source' ? `<button id="fixT" class="btn ${st.fix?'on':''}" aria-pressed="${!!st.fix}">תיקון אקורדים</button>` : ''}
       <button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>
-      <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox"><span>גודל הכתב</span><div class="grp"><button id="fsD" aria-label="הקטנה">א−</button><button id="fsU" aria-label="הגדלה">א+</button></div>
+      <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox">
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
       <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נקבעת בכפתורי + ו־− (גם במקלדת) ונשמרת לשיר הזה.'}</p>
-      <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button><button class="btn" id="full">מסך מלא</button></div></details>
+      <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button></div></details>
     </div></div>
     <div class="body view-${view}" style="--fs:${st.fs}px">
     ${hasSrc && view!=='chart' ? `<section class="srcpane" id="srcpane" aria-label="דף מקור"></section>` : ''}
@@ -736,19 +742,30 @@ function step(t){
   }
   raf=requestAnimationFrame(step);
 }
-function speedLabel(id){ return durMap[id] ? 'לפי אורך' : 'מהירות '+(spdMap[id]||4); }
+/* Full-screen reading: only the lyrics and the bar; song list, header and chord tools are hidden. */
+function setStage(on){
+  st.stage = on; if(on) st.fix = false;
+  document.body.classList.toggle('stage', on);
+  const el = document.documentElement;
+  try {
+    if(on && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(()=>{});
+    if(!on && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  } catch(e) {}
+  if(st.cur) drawSheet(true);
+}
+function speedLabel(id){ return durMap[id] ? 'לפי אורך' : 'מהירות '+(spdMap[id]||SPD_DEFAULT); }
 function nudgeSpeed(d){
   const id = st.cur; if(!id) return;
   if(durMap[id]) return toast('הגלילה מותאמת לאורך השיר. מחקו את האורך ב"תצוגה" כדי לקבוע מהירות.');
-  const v = Math.max(1, Math.min(10, (spdMap[id]||4)+d));
-  spdMap[id]=v; LS.set('spd',spdMap);
+  const v = Math.max(1, Math.min(SPD_MAX, (spdMap[id]||SPD_DEFAULT)+d));
+  spdMap[id]=v; LS.set('spd2',spdMap);
   const el=$('#spV'); if(el) el.textContent=speedLabel(id);
 }
 function scrollRate(el){
   const dur = durMap[st.cur];
   const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
   if(dur) return Math.max(0, el.scrollHeight - el.clientHeight - scrollStart) / (dur / (doc ? doc.pages.length : 1));
-  return 8 + (spdMap[st.cur]||4)*9;
+  return speedPx(spdMap[st.cur]||SPD_DEFAULT);
 }
 async function advanceScroll(){
   const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
@@ -880,11 +897,11 @@ document.addEventListener('click', e=>{
     jPlay(){ if(jam[0]) openSong(jam[0]); }, jClear(){ jam=[]; saveJam(); },
     jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
     jFill(){ const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
-    back(){ document.body.classList.remove('reading'); stopScroll(); },
+    back(){ if(st.stage) setStage(false); document.body.classList.remove('reading'); stopScroll(); },
     trU(){ trMap[s]=(trMap[s]||0)+1; if(trMap[s]>6)trMap[s]-=12; LS.set('tr',trMap); drawSheet(true); },
     trD(){ trMap[s]=(trMap[s]||0)-1; if(trMap[s]<-6)trMap[s]+=12; LS.set('tr',trMap); drawSheet(true); },
-    fsU(){ st.fs=Math.min(34,st.fs+2); LS.set('fs',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
-    fsD(){ st.fs=Math.max(13,st.fs-2); LS.set('fs',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
+    fsU(){ st.fs=Math.min(56,st.fs+2); LS.set('fs2',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
+    fsD(){ st.fs=Math.max(14,st.fs-2); LS.set('fs2',st.fs); document.querySelector('.body').style.setProperty('--fs',st.fs+'px'); },
     scr(){ st.scrolling?stopScroll():startScroll(); },
     fixT(){ stopScroll(); st.fix = !st.fix; fixSel = null; drawSheet(true); }, fxDone(){ st.fix = false; fixSel = null; drawSheet(true); },
     fxR(){ fixMove(byId(s).lang==='en' ? 1 : -1); }, fxL(){ fixMove(byId(s).lang==='en' ? -1 : 1); },
@@ -894,6 +911,7 @@ document.addEventListener('click', e=>{
     spU(){ nudgeSpeed(1); }, spD(){ nudgeSpeed(-1); },
     dgT(){ st.diag=!st.diag; drawSheet(true); }, twoT(){ st.two=!st.two; drawSheet(true); },
     jamT(){ toggleJam(s); }, edit: openEditor,
+    stageT(){ setStage(!st.stage); },
     full(){ const el=document.documentElement; try{ if(document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen().catch(()=>toast('מסך מלא לא זמין כאן')); }catch(err){ toast('מסך מלא לא זמין כאן'); } },
     prevS(){ const i=jam.indexOf(s); if(i>0) openSong(jam[i-1]); }, nextS(){ const i=jam.indexOf(s); if(i>=0&&jam[i+1]) openSong(jam[i+1]); },
     importBook(){ $('#book').showModal(); },
@@ -926,9 +944,11 @@ document.addEventListener('change', e=>{
   }
   if(e.target.id==='srcDoc'){ stopScroll(); st.doc=+e.target.value; st.page=0; drawSource(); }
 });
+document.addEventListener('fullscreenchange', ()=>{ if(!document.fullscreenElement && st.stage) setStage(false); });
 narrow.addEventListener('change', ()=>{ if(st.cur && srcIds.has(st.cur) && st.view==='both'){ stopScroll(); drawSheet(true); } });
 document.addEventListener('keydown', e=>{
   if(e.target.closest('input,textarea,select,dialog')) return;
+  if(e.key==='Escape' && st.stage){ setStage(false); return; }
   if(st.fix && (e.ctrlKey || e.metaKey) && e.key==='z'){ e.preventDefault(); return fixUndoLast(); }
   if(st.fix && fixSel && !e.ctrlKey && !e.metaKey && !e.altKey){
     const rtl = byId(st.cur)?.lang !== 'en';

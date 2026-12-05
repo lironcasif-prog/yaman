@@ -154,3 +154,10 @@ dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12p
 .txt[dir=rtl] .bars {justify-content:flex-end}
 .bars .cell {display:flex; align-items:stretch; white-space:nowrap}
 @media (max-width:700px){.bars .bar {min-width:2.8em; padding:.35em .5em; gap:.6em}}
+
+/* full-screen reading */
+body.stage {grid-template-rows:minmax(0,1fr)}
+body.stage .top, body.stage .side, body.stage .head, body.stage .chordrack, body.stage #fixT, body.stage footer {display:none !important}
+body.stage main {grid-template-columns:minmax(0,1fr)}
+body.stage .sheetwrap {display:block}
+body.stage .body {max-width:none; padding-inline:clamp(16px,4vw,72px)}
