@@ -237,7 +237,7 @@ function parseDur(v){
   const sec = m[2]===undefined ? +m[1]*60 : +m[1]*60 + +m[2];
   return (m[2]===undefined || +m[2]<60) && sec>=20 && sec<=1800 ? sec : 0;
 }
-let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs2',28), stage:false, two:false, diag:true, scrolling:false,
+let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs2', matchMedia('(max-width:700px)').matches ? 22 : 30), stage:false, two:false, diag:true, scrolling:false,
   view:LS.get('view','source'), doc:0, page:0, zoom:1};
 
 /* Songs and page images from a local source package (IndexedDB, see sources.js). */
