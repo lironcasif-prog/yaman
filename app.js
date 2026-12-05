@@ -195,7 +195,23 @@ const SEED = {};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS = {get(k,d){try{const v=localStorage.getItem('jb-'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('jb-'+k,JSON.stringify(v))}catch(e){}}};
+const LS = {
+  get(key, fallback){
+    try {
+      const value = localStorage.getItem('jb-'+key);
+      return value ? JSON.parse(value) : fallback;
+    } catch { return fallback; }
+  },
+  set(key, value){
+    try {
+      localStorage.setItem('jb-'+key, JSON.stringify(value));
+      return true;
+    } catch {
+      toast('השמירה נכשלה. בדקו את שטח האחסון בדפדפן.');
+      return false;
+    }
+  }
+};
 const parse = (txt, lang) => txt.split('\n').map(l => {const [id,title,artist,p]=l.split('|');return {id,title,artist,lang:id==='x1'?'he':lang,plays:+(p||1)}});
 const base = [...parse(SONGS_HE,'he'), ...parse(SONGS_EN,'en')];
 
@@ -211,10 +227,10 @@ const fmtDur = sec => sec ? `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'
 function parseDur(v){
   const m = String(v).trim().match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/); if(!m) return 0;
   const sec = m[2]===undefined ? +m[1]*60 : +m[1]*60 + +m[2];
-  return sec>=20 && sec<=1800 ? sec : 0;
+  return (m[2]===undefined || +m[2]<60) && sec>=20 && sec<=1800 ? sec : 0;
 }
 let st = {tab:'lib', q:'', f:'all', cur:null, fs:LS.get('fs',22), two:false, diag:true, speed:0, scrolling:false,
-  view:LS.get('view','both'), doc:0, page:0, zoom:1};
+  view:LS.get('view','source'), doc:0, page:0, zoom:1};
 
 /* Songs and page images from a local source package (IndexedDB, see sources.js). */
 let pkgSongs = [];
@@ -405,7 +421,7 @@ function drawSheet(keepScroll){
     <a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">Spotify</a></div>`;
   const src = localCharts[s.id] ? 'local' : SEED[s.id] ? 'seed' : '';
   const hasSrc = srcIds.has(s.id), view = viewFor(s.id);
-  const credit = src==='local' ? 'גרסה אישית' : s.id===PRACTICE.id ? 'מילים וליווי מקוריים לתרגול' : s.id==='x1' && body ? 'ליווי מוצע לג׳אם' : s.id==='e91' && body ? 'האקורדים של לירון' : body ? 'שלד אקורדים' : hasSrc ? 'דף מקור בלבד' : 'טרם נוסף דף נגינה';
+  const credit = view==='source' ? 'מילים ואקורדים מדף המקור' : src==='local' ? 'גרסה אישית' : s.id===PRACTICE.id ? 'מילים וליווי מקוריים לתרגול' : s.id==='x1' && body ? 'ליווי מוצע לג׳אם' : s.id==='e91' && body ? 'האקורדים של לירון' : body ? 'שלד אקורדים' : hasSrc ? 'דף מקור בלבד' : 'טרם נוסף דף נגינה';
   const seg = hasSrc ? `<div class="grp seg" role="group" aria-label="מה להציג">${[['chart','דף אקורדים'],['source','דף מקור'],['both','זה לצד זה']]
     .map(([v,l])=>`<button data-view="${v}" class="${v==='both'?'wideonly':''}" aria-pressed="${view===v}">${l}</button>`).join('')}</div>` : '';
   const diagrams = [...used].map(box).join('');
@@ -415,7 +431,7 @@ function drawSheet(keepScroll){
       <button class="back" id="back">ספריית שירים</button>
       <div class="songline"><div><div class="by">${esc(s.artist)}</div><h1 dir="auto">${esc(s.title)}</h1></div>
       <button id="jamT" class="btn setbtn">${ji>=0?'✓ בסטליסט':'+ לסטליסט'}</button></div>
-      <div class="songinfo"><span class="chartkind">${credit}</span>${key?`<span>סולם <b dir="ltr">${esc(key)}</b></span>`:''}${c?.capo?`<span>קאפו ${esc(c.capo)}</span>`:''}</div>
+      <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b></span>`:''}${c?.capo && view!=='source'?`<span>קאפו ${esc(c.capo)}</span>`:''}</div>
     </div>
     <div class="bar"><div class="ctl">${seg}
       <div class="grp" ${view==='source'?'hidden':''}><button id="trD" aria-label="חצי טון למטה">−</button><span class="v" id="trV">${n?'סולם '+esc(key||n):'סולם מקורי'}</span><button id="trU" aria-label="חצי טון למעלה">+</button></div>
@@ -423,7 +439,7 @@ function drawSheet(keepScroll){
       <button id="edit" class="btn">${body?'עריכה':'הוספת מילים ואקורדים'}</button>
       <details class="settings" ${showSettings?'open':''}><summary>תצוגה</summary><div class="settingsbox"><span>גודל הכתב</span><div class="grp"><button id="fsD" aria-label="הקטנה">א−</button><button id="fsU" aria-label="הגדלה">א+</button></div>
       <label for="dur">אורך השיר</label><input id="dur" inputmode="numeric" autocomplete="off" placeholder="3:45" value="${fmtDur(durMap[s.id])}" aria-describedby="durHint">
-      <label for="spd">מהירות גלילה</label><input type="range" id="spd" min="1" max="10" value="${spdMap[s.id]||st.speed||4}" ${durMap[s.id]?'disabled':''}>
+      <label for="spd">מהירות גלילה</label><input type="range" id="spd" min="1" max="10" value="${spdMap[s.id]||4}" ${durMap[s.id]?'disabled':''}>
       <p class="hint" id="durHint">${durMap[s.id]?'הגלילה מותאמת לאורך השיר ומסתיימת איתו.':'עם אורך השיר הגלילה מסתיימת יחד איתו. בלי אורך, המהירות נשמרת לשיר הזה.'}</p>
       <button class="btn ${st.diag?'on':''}" aria-pressed="${st.diag}" id="dgT">תרשימי אקורדים</button><button class="btn ${st.two?'on':''}" aria-pressed="${st.two}" id="twoT">שני טורים</button><button class="btn" id="full">מסך מלא</button></div></details>
     </div></div>
@@ -447,9 +463,10 @@ let srcCache = {id:null, docs:null, urls:[], failed:false};
 function dropSourceCache(){ srcCache.urls.forEach(u=>URL.revokeObjectURL(u)); srcCache = {id:null, docs:null, urls:[], failed:false}; }
 async function loadSourceFor(id){
   dropSourceCache(); srcCache.id = id;
+  const request = srcCache;
   let docs = null;
   try { docs = await SP.loadSource(id); } catch(e) { docs = null; }
-  if(srcCache.id !== id) return;
+  if(srcCache !== request) return;
   if(!docs || !docs.length){ srcCache.failed = true; }
   else {
     srcCache.docs = docs.map(d=>({...d, pages:d.pages.map(b=>{ const u=URL.createObjectURL(b); srcCache.urls.push(u); return u; })}));
@@ -480,7 +497,7 @@ function drawSource(){
     <div class="srcpage" style="--zoom:${st.zoom}"><img src="${d.pages[st.page]}" alt="${esc(s.title)}, ${esc(d.label)}, עמוד ${st.page+1} מתוך ${n}" decoding="async"></div>
     <p class="hint">דף המקור מוצג כמו שהוא, עם האקורדים במקומם מעל המילים. שינוי סולם ותרשימי אקורדים חלים רק על דף האקורדים.</p>`;
 }
-function turnPage(dir){ st.page += dir; drawSource(); const p=$('#srcpane'); if(p && p.getBoundingClientRect().top < 0) p.scrollIntoView({block:'start'}); }
+function turnPage(dir){ stopScroll(); st.page += dir; drawSource(); const p=$('#srcpane'); if(p && p.getBoundingClientRect().top < 0) p.scrollIntoView({block:'start'}); }
 async function refreshSources(){
   const {songs, ids} = await SP.loadIndex();
   pkgSongs = songs; srcIds = new Set(ids); dropSourceCache();
@@ -492,6 +509,7 @@ async function importSources(files){
     try { objects.push(JSON.parse(await f.text())); } catch(e) { out.textContent = `הקובץ ${f.name} אינו JSON תקין.`; return; }
   }
   const pkg = SP.parsePackage(objects, atob);
+  stopScroll();
   const own = new Set(pkgSongs.map(x=>x.id));
   const plan = SP.planImport(pkg, all().filter(x=>!own.has(x.id)), norm);
   const ids = Object.keys(plan.sources);
@@ -526,21 +544,57 @@ function openSong(id, opts={}){
 }
 
 /* ---------- auto scroll ---------- */
-let raf=0, acc=0, last=0;
+let raf=0, acc=0, last=0, scrollStart=0, scrollRun=0, scrollPageStarted=0, pauseTimer=0;
 function step(t){
   const el=$('#sheet'); if(!st.scrolling) return;
   if(last){ acc += (t-last)/1000 * scrollRate(el); const px=Math.floor(acc); if(px){ el.scrollTop += px; acc -= px; } }
   last=t;
-  if(el.scrollTop + el.clientHeight >= el.scrollHeight - 2){ stopScroll(); return; }
+  if(el.scrollTop + el.clientHeight >= el.scrollHeight - 2){
+    advanceScroll();
+    return;
+  }
   raf=requestAnimationFrame(step);
 }
 function scrollRate(el){
   const dur = durMap[st.cur];
-  if(dur) return Math.max(2, (el.scrollHeight - el.clientHeight) / dur);
-  return 8 + (spdMap[st.cur]||st.speed||4)*9;
+  const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
+  if(dur) return Math.max(0, el.scrollHeight - el.clientHeight - scrollStart) / (dur / (doc ? doc.pages.length : 1));
+  return 8 + (spdMap[st.cur]||4)*9;
 }
-function startScroll(){ st.scrolling=true; last=0; acc=0; raf=requestAnimationFrame(step); const b=$('#scr'); if(b){ b.textContent='עצירה'; b.setAttribute('aria-pressed','true'); } }
-function stopScroll(){ st.scrolling=false; cancelAnimationFrame(raf); const b=$('#scr'); if(b){ b.textContent='גלילה'; b.setAttribute('aria-pressed','false'); } }
+async function advanceScroll(){
+  const doc = viewFor(st.cur)==='source' && srcCache.docs?.[st.doc];
+  const run = scrollRun;
+  const duration = durMap[st.cur];
+  if(doc && duration){
+    const remaining = duration*1000/doc.pages.length - (performance.now()-scrollPageStarted);
+    if(remaining>0) await new Promise(resolve=>{ pauseTimer=setTimeout(resolve,remaining); });
+    if(!st.scrolling || run!==scrollRun) return;
+  }
+  if(!doc || st.page >= doc.pages.length-1){ stopScroll(); return; }
+  st.page++;
+  drawSource();
+  const img = $('#srcpane img');
+  try { await img?.decode(); } catch { if(run===scrollRun){ stopScroll(); toast('טעינת עמוד המקור נכשלה.'); } return; }
+  if(!st.scrolling || run!==scrollRun) return;
+  const el=$('#sheet'), pane=$('#srcpane');
+  el.scrollTop += pane.getBoundingClientRect().top - el.getBoundingClientRect().top - el.querySelector('.bar').offsetHeight;
+  scrollStart=el.scrollTop; scrollPageStarted=performance.now(); last=0; acc=0;
+  raf=requestAnimationFrame(step);
+}
+async function startScroll(){
+  st.scrolling=true; last=0; acc=0;
+  const run=++scrollRun;
+  const b=$('#scr'); if(b){ b.textContent='עצירה'; b.setAttribute('aria-pressed','true'); }
+  const img=$('#srcpane img');
+  try { await img?.decode(); } catch { if(run===scrollRun){ stopScroll(); toast('טעינת עמוד המקור נכשלה.'); } return; }
+  if(!st.scrolling || run!==scrollRun) return;
+  scrollStart=$('#sheet').scrollTop; scrollPageStarted=performance.now();
+  raf=requestAnimationFrame(step);
+}
+function stopScroll(){
+  st.scrolling=false; scrollRun++; cancelAnimationFrame(raf); clearTimeout(pauseTimer);
+  const b=$('#scr'); if(b){ b.textContent='גלילה'; b.setAttribute('aria-pressed','false'); }
+}
 
 /* ---------- jam queue ---------- */
 
@@ -590,13 +644,19 @@ async function saveChart(e){
   e.preventDefault();
   const id = st.cur, t = $('#edText').value.slice(0,60000), k = $('#edKey').value.trim().slice(0,8), capo = Math.max(0,Math.min(11,parseInt($('#edCapo').value)||0));
   const doc = {t, k, capo, at:Date.now(), by:null};
+  const next = {...localCharts, [id]:doc};
+  if(!LS.set('charts',next)) return;
+  localCharts = next;
   $('#ed').close();
-  localCharts[id]=doc; LS.set('charts',localCharts); toast('דף הנגינה נשמר בדפדפן הזה');
+  toast('דף הנגינה נשמר בדפדפן הזה');
   drawSheet(true); drawList();
 }
 async function resetChart(){
-  const id = st.cur; $('#ed').close();
-  delete localCharts[id]; LS.set('charts',localCharts);
+  const next = {...localCharts};
+  delete next[st.cur];
+  if(!LS.set('charts',next)) return;
+  localCharts = next;
+  $('#ed').close();
   drawSheet(true); drawList();
 }
 
@@ -621,7 +681,7 @@ document.addEventListener('click', e=>{
   if(d.down) { const i=+d.down; if(i<jam.length-1){ [jam[i+1],jam[i]]=[jam[i],jam[i+1]]; saveJam(); } return; }
   if(d.sound) return playChord(d.sound);
   if(d.f) { st.f=d.f; return drawList(); }
-  if(d.view) { st.view=d.view; LS.set('view',st.view); return drawSheet(true); }
+  if(d.view) { stopScroll(); st.view=d.view; LS.set('view',st.view); return drawSheet(true); }
   const id = t.id, s = st.cur;
   const act = {
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); },
@@ -642,6 +702,7 @@ document.addEventListener('click', e=>{
     srcOpen(){ $('#srcResult').textContent = srcIds.size ? `בדפדפן הזה שמורים דפי מקור ל־${srcIds.size} שירים.` : ''; $('#srcClear').hidden = !srcIds.size; $('#srcDlg').showModal(); },
     srcDone(){ $('#srcDlg').close(); },
     async srcClear(){
+      stopScroll();
       try { await SP.clearAll(); await refreshSources(); } catch(e) { $('#srcResult').textContent='המחיקה נכשלה.'; return; }
       $('#srcResult').textContent = 'דפי המקור נמחקו מהדפדפן הזה. דפי האקורדים והעריכות שלכם נשארו.'; $('#srcClear').hidden = true;
       if(st.cur && !byId(st.cur)) openSong(hasChart('x1') ? 'x1' : PRACTICE.id); else { drawList(); if(st.cur) drawSheet(true); }
@@ -666,9 +727,9 @@ document.addEventListener('change', e=>{
     LS.set('dur',durMap); drawSheet(true);
     toast(sec ? `הגלילה תימשך ${fmtDur(sec)} דקות` : 'הגלילה חזרה למהירות הידנית');
   }
-  if(e.target.id==='srcDoc'){ st.doc=+e.target.value; st.page=0; drawSource(); }
+  if(e.target.id==='srcDoc'){ stopScroll(); st.doc=+e.target.value; st.page=0; drawSource(); }
 });
-narrow.addEventListener('change', ()=>{ if(st.cur && srcIds.has(st.cur) && st.view==='both') drawSheet(true); });
+narrow.addEventListener('change', ()=>{ if(st.cur && srcIds.has(st.cur) && st.view==='both'){ stopScroll(); drawSheet(true); } });
 document.addEventListener('keydown', e=>{
   if(e.target.closest('input,textarea,select,dialog,button,summary,a')) return;
   const i = jam.indexOf(st.cur);
@@ -681,8 +742,12 @@ $('#edForm').addEventListener('submit', saveChart);
 $('#nsForm').addEventListener('submit', async e=>{
   e.preventDefault();
   const s = {title:$('#nsTitle').value.trim().slice(0,120), artist:$('#nsArtist').value.trim().slice(0,120), lang:$('#nsLang').value==='en'?'en':'he', at:Date.now(), by:null};
-  if(!s.title) return; $('#ns').close();
-  s.id='u-'+crypto.randomUUID(); s.plays=1; added.unshift(s); LS.set('songs',added);
+  if(!s.title) return;
+  s.id='u-'+crypto.randomUUID(); s.plays=1;
+  const next = [s, ...added];
+  if(!LS.set('songs',next)) return;
+  added = next;
+  $('#ns').close();
   st.tab='lib'; st.q=''; st.f='all'; $('#q').value=''; openSong(s.id); openEditor();
 });
 window.addEventListener('hashchange', ()=>{ const m=location.hash.match(/^#song-([A-Za-z0-9_-]+)$/); if(m && m[1]!==st.cur) openSong(m[1]); });

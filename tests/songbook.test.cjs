@@ -107,3 +107,72 @@ test('source pages never use localStorage or fetch', () => {
   const block = app.slice(start, end);
   assert.doesNotMatch(block, /localStorage\.|LS\.set\('charts'|fetch\(/);
 });
+
+function appSection(start, end, sandbox) {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  vm.runInNewContext(app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start))), sandbox);
+  return sandbox;
+}
+
+test('duration rejects invalid seconds and accepts supported song lengths', () => {
+  const sandbox = appSection('const fmtDur', 'let st =', {});
+  assert.equal(sandbox.parseDur('3:45'), 225);
+  assert.equal(sandbox.parseDur('3'), 180);
+  assert.equal(sandbox.parseDur('3:99'), 0);
+  assert.equal(sandbox.parseDur('30:01'), 0);
+  assert.equal(sandbox.parseDur('0:20'), 20);
+});
+
+test('failed chart save keeps the editor open and preserves the previous chart', async () => {
+  const previous = {a:{t:'Existing chart'}};
+  const fields = {
+    '#edText':{value:'Replacement chart'}, '#edKey':{value:'Am'},
+    '#edCapo':{value:'0'}, '#ed':{close(){ throw new Error('Must stay open'); }}
+  };
+  const sandbox = appSection('async function saveChart', 'async function resetChart', {
+    st:{cur:'a'}, localCharts:previous, $:key=>fields[key],
+    LS:{set:()=>false}, toast(){throw new Error('Must not report success');}
+  });
+  await sandbox.saveChart({preventDefault(){}});
+  assert.equal(sandbox.localCharts, previous);
+  assert.equal(previous.a.t, 'Existing chart');
+});
+
+test('a late source request cannot overwrite a newer request for the same song', async () => {
+  const requests = [];
+  const sandbox = appSection('let srcCache =', 'function drawSource', {
+    SP:{loadSource:()=>new Promise(resolve=>requests.push(resolve))},
+    URL:{revokeObjectURL(){}, createObjectURL:blob=>blob},
+    st:{cur:'a'}, drawSource(){}
+  });
+  const first = sandbox.loadSourceFor('a');
+  const middle = sandbox.loadSourceFor('b');
+  const latest = sandbox.loadSourceFor('a');
+  requests[2]([{pages:['latest']}]);
+  await latest;
+  requests[0]([{pages:['old']}]);
+  requests[1]([{pages:['middle']}]);
+  await Promise.all([first,middle]);
+  assert.equal(vm.runInNewContext('srcCache.docs[0].pages[0]', sandbox), 'latest');
+});
+
+test('scrolling advances through source pages and stops after the final page', async () => {
+  const sheet = {scrollTop:0, getBoundingClientRect:()=>({top:0}), querySelector:()=>({offsetHeight:40})};
+  let rendered=0, stopped=0;
+  const sandbox = {
+    st:{cur:'a',doc:0,page:0,scrolling:true}, srcCache:{docs:[{pages:['one','two']}]},
+    viewFor:()=> 'source', durMap:{}, spdMap:{},
+    $:key=>key==='#sheet'?sheet:key==='#srcpane'?{getBoundingClientRect:()=>({top:100})}:
+      key==='#srcpane img'?{decode:async()=>{}}:null,
+    drawSource(){rendered++;}, requestAnimationFrame(){return 1;},
+    cancelAnimationFrame(){stopped++;}, clearTimeout(){}, performance:{now:()=>0}
+  };
+  appSection('let raf=0', '/* ---------- jam queue', sandbox);
+  await sandbox.advanceScroll();
+  assert.equal(sandbox.st.page,1);
+  assert.equal(rendered,1);
+  assert.equal(sandbox.st.scrolling,true);
+  await sandbox.advanceScroll();
+  assert.equal(sandbox.st.scrolling,false);
+  assert.equal(stopped,1);
+});
