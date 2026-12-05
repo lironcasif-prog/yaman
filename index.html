@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חדר הג׳אם · דא יאמן וחסרי הרגש</title><meta name="theme-color" content="#201d1a">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+<div class="record" aria-hidden="true"><i></i></div><div class="brandwrap"><p class="brand">דא יאמן וחסרי הרגש</p><span>חדר הג׳אם</span></div>
+<div class="tools"><button class="tb" id="rand">שיר בהפתעה</button><button class="tb primary" id="newSong">＋ שיר חדש</button></div>
+</header>
+<main>
+  <aside class="side" id="side">
+    <div class="tabs" role="tablist" aria-label="בחירת ספרייה או סטליסט">
+      <button class="tab on" id="tLib" role="tab">כל השירים</button>
+      <button class="tab" id="tJam" role="tab">הסטליסט <span id="jc"></span></button>
+    </div>
+    <div class="find" id="findBox">
+      <input id="q" type="search" aria-label="חיפוש שיר או אמן" placeholder="חיפוש שיר או אמן…" autocomplete="off">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="meta"><span id="count"></span><button id="importBook">ייבוא ספר שירים</button></div>
+    <ul class="list" id="list"></ul>
+  </aside>
+  <section class="sheetwrap" id="wrap">
+    <div class="sheet" id="sheet"></div>
+  </section>
+</main>
+
+<dialog id="ed"><form class="dlg" id="edForm">
+  <h2 id="edTitle">עריכת אקורדים</h2>
+  <div class="r">
+    <label>סולם<input id="edKey" placeholder="למשל Am"></label>
+    <label>קאפו<input id="edCapo" type="number" min="0" max="11" placeholder="0"></label>
+  </div>
+  <label>אקורדים ומילים<textarea maxlength="60000" id="edText" spellcheck="false"></textarea></label>
+  <p class="hint">אפשר להדביק דף שיר שיש לכם רשות להשתמש בו (שורת אקורדים מעל שורת מילים), או לכתוב בפורמט ChordPro: <code>[Am]שורה של [G]שיר</code>. שורה שמתחילה ב-<code>#</code> היא כותרת קטע, למשל <code># פזמון</code>. תיבות: <code>| Am | C | G |</code></p>
+  <div class="r" style="justify-content:flex-end;flex:none">
+    <button type="button" class="btn" id="edReset" hidden>שחזור דף השיר ההתחלתי</button>
+    <button type="button" class="btn" id="edCancel">ביטול</button>
+    <button type="submit" class="btn red">שמירה</button>
+  </div>
+</form></dialog>
+
+<dialog id="ns"><form class="dlg" id="nsForm">
+  <h2>שיר חדש לספרייה</h2>
+  <label>שם השיר<input id="nsTitle" required></label>
+  <label>אמן<input id="nsArtist"></label>
+  <label>שפה<select id="nsLang"><option value="he">ישראלי</option><option value="en">לועזי</option></select></label>
+  <div class="r" style="justify-content:flex-end;flex:none">
+    <button type="button" class="btn" id="nsCancel">ביטול</button>
+    <button type="submit" class="btn red">הוספה</button>
+  </div>
+</form></dialog>
+<dialog id="book"><div class="dlg"><h2>ייבוא דפי נגינה</h2>
+<p>בחרו קובצי ChordPro או טקסט שיש לכם רשות להשתמש בהם. הדפים נשמרים בדפדפן הזה ומותאמים לשירים בספרייה לפי שם השיר והאמן.</p>
+<p class="hint">בקובץ עם כמה שירים, התחילו כל שיר ב־<bdi>{title: שם השיר}</bdi>. לשירים עם שם זהה הוסיפו גם <bdi>{artist: שם האמן}</bdi>. הייבוא שומר על העריכות שכבר עשיתם.</p>
+<label>בחירת קבצים<input id="bookFiles" type="file" accept=".cho,.chopro,.chordpro,.pro,.txt,text/plain" multiple></label>
+<p id="importResult" role="status"></p><button id="doneImport" class="btn">סגירה</button></div></dialog>
+<div class="toast" role="status" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
