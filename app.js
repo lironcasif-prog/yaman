@@ -566,11 +566,15 @@ function rowHtml(s, i){
   return `<li class="row ${st.cur===s.id?'cur':''}">${lead}<button class="open" data-open="${esc(s.id)}"><b><bdi>${esc(s.title)}</bdi> ${k}</b><span>${esc(s.artist)}</span></button>${tail}</li>`;
 }
 function drawList(){
-  $('#tLib').classList.toggle('on', st.tab==='lib'); $('#tJam').classList.toggle('on', st.tab==='jam');
-  $('#tLib').setAttribute('aria-selected', st.tab==='lib');
-  $('#tJam').setAttribute('aria-selected', st.tab==='jam');
+  for(const [id, tab] of [['tLib','lib'],['tJam','jam'],['tRec','rec']]){ $('#'+id).classList.toggle('on', st.tab===tab); $('#'+id).setAttribute('aria-selected', st.tab===tab); }
   $('#jc').textContent = jam.length ? `(${jam.length})` : '';
-  $('#findBox').hidden = st.tab!=='lib';
+  $('#findBox').hidden = st.tab==='jam' || (st.tab==='rec' && !rec.jams.length);
+  $('#chips').hidden = st.tab!=='lib';
+  const qv = st.tab==='rec' ? rec.q : st.q;
+  if($('#q').value !== qv) $('#q').value = qv;
+  $('#q').placeholder = st.tab==='rec' ? 'חיפוש לפי תאריך או שם…' : 'חיפוש שיר או אמן…';
+  $('#q').setAttribute('aria-label', st.tab==='rec' ? 'חיפוש הקלטה' : 'חיפוש שיר או אמן');
+  if(st.tab==='rec') return drawRec();
   if(st.tab==='lib'){
     if(st.f==='src' && !srcIds.size) st.f='all';
     $('#chips').innerHTML = FILTERS.filter(([k])=>k!=='src'||srcIds.size).map(([k,l])=>`<button class="chip ${st.f===k?'on':''}" data-f="${k}">${l}</button>`).join('');
@@ -710,6 +714,51 @@ async function importSources(files){
     + (plan.skipped.length ? ` ${cnt(plan.skipped.length,'מקור אחד דולג','מקורות דולגו')} כי אין שיר מתאים בספרייה.` : '')
     + (pkg.stats.bad ? ` ${pkg.stats.bad} פריטים לא נקראו.` : '');
   drawList(); if(st.cur) drawSheet(true);
+}
+
+/* ---------- jam recordings (local folder, see jams.js) ---------- */
+const JR = window.JamRecordings;
+let rec = {jams:[], q:'', opened:LS.get('recopen', null)};
+const DRIVE_FOLDER = window.JAM_RECORDINGS && /^[A-Za-z0-9_-]{10,80}$/.test(window.JAM_RECORDINGS.folder || '') ? window.JAM_RECORDINGS.folder : '';
+const heDate = new Intl.DateTimeFormat('he-IL', {day:'numeric', month:'long', year:'numeric'});
+const heDay = new Intl.DateTimeFormat('he-IL', {weekday:'long'});
+function jamWhen(j){
+  const d = j.date;
+  if(!d || !d.y) return j.names[0];
+  if(!d.d) return String(d.y);
+  return heDate.format(new Date(d.y, d.m-1, d.d));
+}
+function jamName(j){ return j.title || (j.date && j.date.d ? 'ג׳אם' : ''); }
+function recVisible(){
+  const q = norm(rec.q);
+  return rec.jams.map((j,i)=>({j,i})).filter(({j})=>!q || norm([jamWhen(j), j.title, ...j.names, ...j.tracks.map(t=>t.name)].join(' ')).includes(q));
+}
+/* Each recording opens in Drive's player in a new tab; a jam in several parts lists them all. */
+function recRowHtml(j){
+  const d = j.date, on = j.tracks.some(t=>t.path===rec.opened);
+  const day = d && d.d && d.y ? heDay.format(new Date(d.y, d.m-1, d.d)) : '';
+  const sub = [day, j.title, j.tracks.length>1 ? `${j.tracks.length} קטעים` : ''].filter(Boolean).join(' · ');
+  const link = (t, html, cls) => `<a class="${cls}" href="${esc(t.url)}" target="_blank" rel="noopener" data-recpath="${esc(t.path)}">${html}</a>`;
+  const parts = j.tracks.length>1
+    ? `<li class="trk">${j.tracks.map((t,k)=>link(t, `<bdi>${esc(t.name)}</bdi>`, 'part'+(t.path===rec.opened?' on':''))).join('')}</li>` : '';
+  return `<li class="row recrow ${on?'cur':''}">${link(j.tracks[0], `<b>${esc(jamWhen(j))}</b><span>${esc(sub)}</span>`, 'open')}<span class="plays" aria-hidden="true">▶</span></li>${parts}`;
+}
+function drawRec(){
+  if(!rec.jams.length){ $('#count').textContent=''; $('#list').innerHTML = '<li class="empty">אין עדיין הקלטות.</li>'; return; }
+  const v = recVisible(), tracks = v.reduce((a,{j})=>a+j.tracks.length,0);
+  $('#count').textContent = (v.length===1 ? 'ג׳אם אחד' : `${v.length} ג׳אמים`) + ' · ' + (tracks===1 ? 'הקלטה אחת' : `${tracks} הקלטות`);
+  let yr = null, html = '';
+  for(const {j} of v){
+    const y = (j.date && j.date.y) || Math.floor(j.sort/10000) || 'בלי תאריך';
+    if(y !== yr){ yr = y; html += `<li class="yr">${y}</li>`; }
+    html += recRowHtml(j);
+  }
+  $('#list').innerHTML = (v.length ? html : '<li class="empty">לא נמצא ג׳אם כזה.</li>')
+    + (DRIVE_FOLDER ? `<li class="jtools"><a class="btn" href="https://drive.google.com/drive/folders/${DRIVE_FOLDER}" target="_blank" rel="noopener">כל ההקלטות בגוגל דרייב</a></li>` : '');
+}
+
+function recInit(){
+  rec.jams = JR.buildJams(JR.fromIndex(window.JAM_RECORDINGS));
 }
 
 function navHtml(i){
@@ -878,6 +927,8 @@ function randomSong(){
 
 /* ---------- events ---------- */
 document.addEventListener('click', e=>{
+  const rl = e.target.closest('a[data-recpath]');
+  if(rl){ rec.opened = rl.dataset.recpath; LS.set('recopen', rec.opened); setTimeout(drawList); return; }
   const t = e.target.closest('button'); if(!t) return;
   const d = t.dataset;
   if(d.open) return openSong(d.open);
@@ -893,7 +944,7 @@ document.addEventListener('click', e=>{
   if(d.view) { stopScroll(); st.view=d.view; LS.set('view',st.view); return drawSheet(true); }
   const id = t.id, s = st.cur;
   const act = {
-    tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); },
+    tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
     jPlay(){ if(jam[0]) openSong(jam[0]); }, jClear(){ jam=[]; saveJam(); },
     jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
     jFill(){ const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
@@ -932,7 +983,7 @@ document.addEventListener('click', e=>{
   if(act[id]) act[id]();
 });
 document.addEventListener('input', e=>{
-  if(e.target.id==='q'){ st.q=e.target.value; drawList(); }
+  if(e.target.id==='q'){ if(st.tab==='rec') rec.q=e.target.value; else st.q=e.target.value; drawList(); }
 });
 document.addEventListener('change', e=>{
   if(e.target.id==='dur' && st.cur){
@@ -1091,6 +1142,7 @@ drawList();
 const hm = location.hash.match(/^#song-([A-Za-z0-9_-]+)$/);
 if(hm && byId(hm[1])) openSong(hm[1]);
 else openSong(hasChart('x1') ? 'x1' : PRACTICE.id);
+recInit();
 refreshSources().then(()=>{
   drawList();
   if(hm && byId(hm[1]) && st.cur !== hm[1]) openSong(hm[1]);

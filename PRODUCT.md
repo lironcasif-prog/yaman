@@ -39,7 +39,8 @@ It holds the band's own versions: charts extracted from the band's show booklet,
 - Setlist with ordering, shuffle and next/previous navigation.
 - Personal edits, setlists and settings live in the browser (localStorage) and do not sync between devices.
 - Source pages (scans of the original booklets) can be imported locally into IndexedDB and shown beside the chart; they are never published.
-- Must not publish: source PDFs, slide decks, page scans, WhatsApp material or private URLs.
+- Jam recordings live in the band's public Google Drive folder. The **הקלטות** tab lists them all (index in `recordings.js`) and opens each one in Drive's player; the audio itself is never in the repository. The band decided the folder is public and should be shown on the site.
+- Must not publish: source PDFs, slide decks, page scans, WhatsApp material, audio files or private URLs.
 - Open: whether edits should sync between band members' devices (today they do not).
 
 ## Brand Commitments

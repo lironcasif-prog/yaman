@@ -13,9 +13,10 @@
 </header>
 <main>
   <aside class="side" id="side">
-    <div class="tabs" role="tablist" aria-label="בחירת ספרייה או סטליסט">
+    <div class="tabs" role="tablist" aria-label="בחירת ספרייה, סטליסט או הקלטות">
       <button class="tab on" id="tLib" role="tab">כל השירים</button>
       <button class="tab" id="tJam" role="tab">הסטליסט <span id="jc"></span></button>
+      <button class="tab" id="tRec" role="tab">הקלטות</button>
     </div>
     <div class="find" id="findBox">
       <input id="q" type="search" aria-label="חיפוש שיר או אמן" placeholder="חיפוש שיר או אמן…" autocomplete="off">
@@ -91,6 +92,8 @@
 <div class="toast" role="status" id="toast"></div>
 
 <script src="sources.js"></script>
+<script src="jams.js"></script>
+<script src="recordings.js"></script>
 <script src="charts.js"></script>
 <script src="app.js"></script>
 </body>

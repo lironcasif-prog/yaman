@@ -176,3 +176,62 @@ test('scrolling advances through source pages and stops after the final page', a
   assert.equal(sandbox.st.scrolling,false);
   assert.equal(stopped,1);
 });
+
+function loadJams() {
+  const sandbox = {};
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../jams.js'), 'utf8'), sandbox);
+  return sandbox.JamRecordings;
+}
+
+test('reads jam dates, names and typos from file and folder names', () => {
+  const J = loadJams();
+  const date = (n, y) => { const r = J.parseJamName(n, y); return [r.date && [r.date.d, r.date.m, r.date.y], r.label]; };
+  assert.deepEqual(date('14.9.18 א.MP3'), [[14, 9, 2018], 'א']);
+  assert.deepEqual(date("ג'אם 12.9.19.mp3"), [[12, 9, 2019], '']);
+  assert.deepEqual(date('26-27.12.25 טיול'), [[27, 12, 2025], 'טיול']);
+  assert.deepEqual(date('19.11.26 גאם בנוכחות מלאה'), [[19, 11, 2026], 'בנוכחות מלאה']);
+  assert.deepEqual(date('2.4.26 jemuledet'), [[2, 4, 2026], 'jemuledet']);
+  assert.deepEqual(date('ג׳אם עם חברים 6.6.mp3', 2019), [[6, 6, 2019], 'עם חברים']);
+  assert.deepEqual(date('30.120 A.MP3'), [[30, 1, 2020], 'A']);
+  assert.deepEqual(date('פסח 2019'), [[null, null, 2019], 'פסח 2019']);
+  assert.equal(J.parseJamName('ערב שירה').date, null);
+});
+
+test('groups recordings into jams by date, newest first', () => {
+  const J = loadJams();
+  const jams = J.buildJams([
+    { path: '6.9.18 ב.MP3' }, { path: '6.9.18 א.MP3' },
+    { path: '3.12.26 /jem 3.12.26.mp3' },
+    { path: '21.4.22 פסח/b.mp3' }, { path: '21.4.22 פסח/a.mp3' },
+    { path: 'notes.pdf' }, { path: 'deck/slides.ppsx' }
+  ]);
+  assert.equal(jams.length, 3);
+  assert.deepEqual(Array.from(jams, j => j.date.y), [2026, 2022, 2018]);
+  assert.equal(jams[1].title, 'פסח');
+  assert.deepEqual(Array.from(jams[1].tracks, t => t.name), ['a', 'b']);
+  assert.equal(jams[2].title, '');
+  assert.deepEqual(Array.from(jams[2].tracks, t => t.path), ['6.9.18 א.MP3', '6.9.18 ב.MP3']);
+});
+
+test('the published index plays from Drive and skips anything that is not an id or audio', () => {
+  const J = loadJams();
+  const entries = J.fromIndex({ files: [
+    { path: '1.1.26/a.mp3', id: 'abcDEF123_-xyz', modified: 5 },
+    { path: 'slides.ppsx', id: 'abcDEF123_-xyz' },
+    { path: 'b.mp3', id: 'https://evil.example/x' },
+    { path: 'c.mp3' }
+  ] });
+  assert.deepEqual(Array.from(entries, e => e.path), ['1.1.26/a.mp3']);
+  assert.equal(entries[0].url, 'https://drive.google.com/file/d/abcDEF123_-xyz/view');
+  assert.equal(J.fromIndex(undefined).length, 0);
+});
+
+test('the published index file parses and lists only audio with Drive ids', () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../recordings.js'), 'utf8'), sandbox);
+  const data = sandbox.window.JAM_RECORDINGS;
+  assert.ok(data.files.length > 0);
+  const J = loadJams();
+  assert.equal(J.fromIndex(data).length, data.files.length);
+});

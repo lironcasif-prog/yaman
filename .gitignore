@@ -16,3 +16,12 @@ newsongs.json
 source-map.txt
 Jam-Room.html
 Rehearsal-Songbook.*
+# Jam recordings are played from a local folder and never committed.
+*.mp3
+*.MP3
+*.m4a
+*.wav
+*.ogg
+*.flac
+*.mpeg
+*.mp4
