@@ -568,7 +568,7 @@ function rowHtml(s, i){
 function drawList(){
   for(const [id, tab] of [['tLib','lib'],['tJam','jam'],['tRec','rec']]){ $('#'+id).classList.toggle('on', st.tab===tab); $('#'+id).setAttribute('aria-selected', st.tab===tab); }
   $('#jc').textContent = jam.length ? `(${jam.length})` : '';
-  $('#findBox').hidden = st.tab==='jam' || (st.tab==='rec' && rec.state!=='ready');
+  $('#findBox').hidden = st.tab==='jam' || (st.tab==='rec' && !rec.jams.length);
   $('#chips').hidden = st.tab!=='lib';
   const qv = st.tab==='rec' ? rec.q : st.q;
   if($('#q').value !== qv) $('#q').value = qv;
@@ -718,11 +718,8 @@ async function importSources(files){
 
 /* ---------- jam recordings (local folder, see jams.js) ---------- */
 const JR = window.JamRecordings;
-const canPickDir = typeof window.showDirectoryPicker === 'function';
-let rec = {jams:[], handle:null, state:'none', q:'', jam:-1, track:0, url:'', loading:false};
-let recPos = LS.get('recpos', {});
-const audio = $('#audio');
-const fmtTime = s => { s = Math.max(0, Math.floor(s||0)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = String(s%60).padStart(2,'0'); return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; };
+let rec = {jams:[], q:'', opened:LS.get('recopen', null)};
+const DRIVE_FOLDER = window.JAM_RECORDINGS && /^[A-Za-z0-9_-]{10,80}$/.test(window.JAM_RECORDINGS.folder || '') ? window.JAM_RECORDINGS.folder : '';
 const heDate = new Intl.DateTimeFormat('he-IL', {day:'numeric', month:'long', year:'numeric'});
 const heDay = new Intl.DateTimeFormat('he-IL', {weekday:'long'});
 function jamWhen(j){
@@ -736,175 +733,33 @@ function recVisible(){
   const q = norm(rec.q);
   return rec.jams.map((j,i)=>({j,i})).filter(({j})=>!q || norm([jamWhen(j), j.title, ...j.names, ...j.tracks.map(t=>t.name)].join(' ')).includes(q));
 }
-function recRowHtml(j, i){
-  const d = j.date, on = rec.jam===i;
+/* Each recording opens in Drive's player in a new tab; a jam in several parts lists them all. */
+function recRowHtml(j){
+  const d = j.date, on = j.tracks.some(t=>t.path===rec.opened);
   const day = d && d.d && d.y ? heDay.format(new Date(d.y, d.m-1, d.d)) : '';
   const sub = [day, j.title, j.tracks.length>1 ? `${j.tracks.length} קטעים` : ''].filter(Boolean).join(' · ');
-  const tracks = on && j.tracks.length>1
-    ? `<ol class="trk">${j.tracks.map((t,k)=>`<li><button data-trk="${k}" class="${k===rec.track?'on':''}" ${k===rec.track?'aria-current="true"':''}><bdi>${esc(t.name)}</bdi>${recPos[t.path] ? `<small>${fmtTime(recPos[t.path])}</small>` : ''}</button></li>`).join('')}</ol>` : '';
-  return `<li class="row recrow ${on?'cur':''}"><button class="open" data-rec="${i}"><b>${esc(jamWhen(j))}</b><span>${esc(sub)}</span></button>`
-    + `<span class="plays" aria-hidden="true">${on && !audio.paused ? '❚❚' : '▶'}</span></li>${tracks}`;
+  const link = (t, html, cls) => `<a class="${cls}" href="${esc(t.url)}" target="_blank" rel="noopener" data-recpath="${esc(t.path)}">${html}</a>`;
+  const parts = j.tracks.length>1
+    ? `<li class="trk">${j.tracks.map((t,k)=>link(t, `<bdi>${esc(t.name)}</bdi>`, 'part'+(t.path===rec.opened?' on':''))).join('')}</li>` : '';
+  return `<li class="row recrow ${on?'cur':''}">${link(j.tracks[0], `<b>${esc(jamWhen(j))}</b><span>${esc(sub)}</span>`, 'open')}<span class="plays" aria-hidden="true">▶</span></li>${parts}`;
 }
 function drawRec(){
-  if(rec.state==='none' || rec.state==='denied' || rec.state==='error'){
-    $('#count').textContent = '';
-    const msg = rec.state==='error' ? '<p class="note">לא הצלחנו לקרוא את התיקייה. אפשר לבחור אותה שוב.</p>' : '';
-    $('#list').innerHTML = `<li class="recintro"><p><b>כל הג׳אמים שהקלטנו, לפי תאריך.</b></p>
-      <p>בוחרים את תיקיית ההקלטות מהמחשב, למשל את התיקייה מגוגל דרייב שמסונכרנת למחשב. ההקלטות מתנגנות ישר מהתיקייה: שום דבר לא עולה לאתר ולא נשלח לרשת.</p>${msg}
-      <button class="btn red" id="recPick">בחירת תיקיית ההקלטות</button></li>`;
-    return;
-  }
-  if(rec.state==='ask'){
-    $('#count').textContent = '';
-    $('#list').innerHTML = `<li class="recintro"><p>תיקיית ההקלטות שבחרתם בפעם הקודמת שמורה בדפדפן. צריך לאשר לו לקרוא אותה שוב.</p>
-      <button class="btn red" id="recOpen">פתיחת תיקיית ההקלטות</button> <button class="btn" id="recPick">תיקייה אחרת</button></li>`;
-    return;
-  }
-  if(rec.state==='loading'){ $('#count').textContent=''; $('#list').innerHTML = '<li class="empty">קורא את התיקייה…</li>'; return; }
-  const v = recVisible(), tracks = rec.jams.reduce((a,j)=>a+j.tracks.length,0);
+  if(!rec.jams.length){ $('#count').textContent=''; $('#list').innerHTML = '<li class="empty">אין עדיין הקלטות.</li>'; return; }
+  const v = recVisible(), tracks = v.reduce((a,{j})=>a+j.tracks.length,0);
   $('#count').textContent = (v.length===1 ? 'ג׳אם אחד' : `${v.length} ג׳אמים`) + ' · ' + (tracks===1 ? 'הקלטה אחת' : `${tracks} הקלטות`);
   let yr = null, html = '';
-  for(const {j,i} of v){
-    const y = j.date && j.date.y ? j.date.y : 'בלי תאריך';
+  for(const {j} of v){
+    const y = (j.date && j.date.y) || Math.floor(j.sort/10000) || 'בלי תאריך';
     if(y !== yr){ yr = y; html += `<li class="yr">${y}</li>`; }
-    html += recRowHtml(j, i);
+    html += recRowHtml(j);
   }
   $('#list').innerHTML = (v.length ? html : '<li class="empty">לא נמצא ג׳אם כזה.</li>')
-    + `<li class="jtools"><button class="btn" id="recPick">החלפת תיקייה</button><button class="btn" id="recForget">שכחת התיקייה</button></li>`;
+    + (DRIVE_FOLDER ? `<li class="jtools"><a class="btn" href="https://drive.google.com/drive/folders/${DRIVE_FOLDER}" target="_blank" rel="noopener">כל ההקלטות בגוגל דרייב</a></li>` : '');
 }
 
-async function recLoad(entries){
-  rec.jams = JR.buildJams(entries); rec.jam = -1; rec.state = 'ready';
-  if(!rec.jams.length){ rec.state = 'none'; toast('לא נמצאו קובצי שמע בתיקייה הזו'); }
-  const last = LS.get('reclast', null);
-  if(last && !audio.src){ rec.jams.some((j,i)=>{ const k = j.tracks.findIndex(t=>t.path===last); if(k<0) return false; rec.jam=i; rec.track=k; return true; }); if(rec.jam>=0) showPlayer(); }
-  if(st.tab==='rec') drawList();
+function recInit(){
+  rec.jams = JR.buildJams(JR.fromIndex(window.JAM_RECORDINGS));
 }
-async function recFromHandle(h){
-  rec.state = 'loading'; if(st.tab==='rec') drawList();
-  try { await recLoad(await JR.scanHandle(h)); }
-  catch(e){ rec.state = 'error'; if(st.tab==='rec') drawList(); }
-}
-async function recPick(){
-  if(!canPickDir){ $('#recFiles').click(); return; }
-  let h;
-  try { h = await window.showDirectoryPicker({id:'jam-recordings', mode:'read'}); } catch(e){ return; }
-  rec.handle = h;
-  try { await JR.saveHandle(h); } catch(e){}
-  await recFromHandle(h);
-}
-async function recReopen(){
-  const h = rec.handle; if(!h) return recPick();
-  let p = 'denied';
-  try { p = await h.requestPermission({mode:'read'}); } catch(e){}
-  if(p === 'granted') await recFromHandle(h); else { rec.state = 'denied'; drawList(); }
-}
-async function recBoot(){
-  if(!canPickDir) return;
-  let h = null;
-  try { h = await JR.loadHandle(); } catch(e){}
-  if(!h) return;
-  rec.handle = h;
-  let p = 'prompt';
-  try { p = await h.queryPermission({mode:'read'}); } catch(e){}
-  if(p === 'granted') await recFromHandle(h); else { rec.state = 'ask'; if(st.tab==='rec') drawList(); }
-}
-async function recForget(){
-  stopAudio(); rec = {...rec, jams:[], handle:null, state:'none', jam:-1};
-  try { await JR.forgetHandle(); } catch(e){}
-  drawList(); toast('התיקייה נשכחה בדפדפן הזה. ההקלטות עצמן לא נמחקו.');
-}
-
-/* ---------- player ---------- */
-const curTrack = () => rec.jams[rec.jam]?.tracks[rec.track];
-function showPlayer(){
-  const j = rec.jams[rec.jam], t = curTrack(); if(!j || !t) return;
-  $('#player').hidden = false; document.body.classList.add('playing');
-  $('#plJam').textContent = jamWhen(j) + (j.title ? ' · ' + j.title : '');
-  $('#plTrack').textContent = j.tracks.length>1 ? `${rec.track+1}/${j.tracks.length} · ${t.name}` : t.name;
-  $('#plPrev').disabled = rec.jam<=0 && rec.track===0;
-  $('#plNext').disabled = rec.jam>=rec.jams.length-1 && rec.track>=j.tracks.length-1;
-  const pos = recPos[t.path] || 0;
-  if(!audio.src){ $('#plNow').textContent = fmtTime(pos); $('#plDur').textContent = '–:––'; }
-  playIcon();
-}
-function playIcon(){
-  const b = $('#plPlay'), on = !audio.paused;
-  b.textContent = on ? '❚❚' : '▶'; b.setAttribute('aria-label', on ? 'השהיה' : 'ניגון');
-  if('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
-}
-function savePos(){
-  const t = curTrack(); if(!t || !audio.src || !isFinite(audio.currentTime)) return;
-  const left = (audio.duration||0) - audio.currentTime;
-  if(audio.currentTime > 5 && left > 10) recPos[t.path] = Math.floor(audio.currentTime); else delete recPos[t.path];
-  LS.set('recpos', recPos);
-}
-async function playTrack(ji, k, fromStart){
-  const j = rec.jams[ji]; if(!j || !j.tracks[k] || rec.loading) return;
-  savePos(); rec.jam = ji; rec.track = k; rec.loading = true;
-  const t = j.tracks[k];
-  showPlayer(); if(st.tab==='rec') drawList();
-  let file;
-  try { file = t.file || await t.handle.getFile(); }
-  catch(e){ rec.loading = false; toast('לא הצלחנו לפתוח את ההקלטה. אם היא בגוגל דרייב, בדקו שהדרייב מחובר.'); return; }
-  if(rec.url) URL.revokeObjectURL(rec.url);
-  rec.url = URL.createObjectURL(file); audio.src = rec.url;
-  const pos = fromStart ? 0 : (recPos[t.path] || 0);
-  audio.addEventListener('loadedmetadata', ()=>{ if(pos && pos < audio.duration - 5) audio.currentTime = pos; }, {once:true});
-  LS.set('reclast', t.path);
-  try { await audio.play(); } catch(e){ toast('הדפדפן לא הצליח לנגן את הקובץ הזה'); }
-  rec.loading = false;
-  if('mediaSession' in navigator){
-    navigator.mediaSession.metadata = new MediaMetadata({title: t.name, artist: 'דא יאמן וחסרי הרגש', album: jamWhen(j) + (j.title ? ' · ' + j.title : '')});
-  }
-  showPlayer(); if(st.tab==='rec') drawList();
-}
-function openJam(i){
-  if(rec.jam===i && audio.src){ return audio.paused ? audio.play().catch(()=>{}) : audio.pause(); }
-  const j = rec.jams[i]; if(!j) return;
-  const k = Math.max(0, j.tracks.findIndex(t=>recPos[t.path]));
-  playTrack(i, k);
-}
-/* Next and previous follow the list: through a jam's tracks, then on to the jam below it. */
-function stepTrack(dir){
-  const j = rec.jams[rec.jam]; if(!j) return;
-  const k = rec.track + dir;
-  if(k >= 0 && k < j.tracks.length) return playTrack(rec.jam, k, true);
-  const nj = rec.jams[rec.jam + dir]; if(!nj) return;
-  playTrack(rec.jam + dir, dir > 0 ? 0 : nj.tracks.length-1, true);
-}
-function seekBy(s){ if(audio.src && isFinite(audio.duration)) audio.currentTime = Math.min(Math.max(0, audio.currentTime + s), audio.duration - .5); }
-function stopAudio(){
-  savePos(); audio.pause(); audio.removeAttribute('src'); audio.load();
-  if(rec.url){ URL.revokeObjectURL(rec.url); rec.url = ''; }
-  $('#player').hidden = true; document.body.classList.remove('playing');
-  if(st.tab==='rec') drawList();
-}
-let seeking = false, posTick = 0;
-audio.addEventListener('timeupdate', ()=>{
-  if(!seeking){ $('#plSeek').value = Math.floor(audio.currentTime); }
-  $('#plNow').textContent = fmtTime(audio.currentTime);
-  const now = Date.now(); if(now - posTick > 5000){ posTick = now; savePos(); }
-});
-audio.addEventListener('durationchange', ()=>{ $('#plSeek').max = Math.floor(audio.duration||0); $('#plDur').textContent = fmtTime(audio.duration); });
-audio.addEventListener('play', ()=>{ playIcon(); if(st.tab==='rec') drawList(); });
-audio.addEventListener('pause', ()=>{ playIcon(); savePos(); if(st.tab==='rec') drawList(); });
-audio.addEventListener('ended', ()=>{ const t = curTrack(); if(t){ delete recPos[t.path]; LS.set('recpos', recPos); } const j = rec.jams[rec.jam]; if(j && rec.track < j.tracks.length-1) playTrack(rec.jam, rec.track+1, true); else playIcon(); });
-$('#plSeek').addEventListener('input', e=>{ seeking = true; $('#plNow').textContent = fmtTime(+e.target.value); });
-$('#plSeek').addEventListener('change', e=>{ seeking = false; if(audio.src) audio.currentTime = +e.target.value; });
-window.addEventListener('pagehide', savePos);
-if('mediaSession' in navigator){
-  const ms = navigator.mediaSession, set = (a, f) => { try { ms.setActionHandler(a, f); } catch(e){} };
-  set('play', ()=>audio.play()); set('pause', ()=>audio.pause());
-  set('seekbackward', ()=>seekBy(-15)); set('seekforward', ()=>seekBy(15));
-  set('previoustrack', ()=>stepTrack(-1)); set('nexttrack', ()=>stepTrack(1));
-}
-$('#recFiles').addEventListener('change', async e=>{
-  const files = Array.from(e.target.files); e.target.value = '';
-  if(!files.length) return;
-  stopAudio(); rec.handle = null; rec.state = 'loading'; drawList();
-  await recLoad(JR.fromFileList(files));
-});
 
 function navHtml(i){
   const p = byId(jam[i-1]), nx = byId(jam[i+1]);
@@ -1072,11 +927,11 @@ function randomSong(){
 
 /* ---------- events ---------- */
 document.addEventListener('click', e=>{
+  const rl = e.target.closest('a[data-recpath]');
+  if(rl){ rec.opened = rl.dataset.recpath; LS.set('recopen', rec.opened); setTimeout(drawList); return; }
   const t = e.target.closest('button'); if(!t) return;
   const d = t.dataset;
   if(d.open) return openSong(d.open);
-  if(d.rec) return openJam(+d.rec);
-  if(d.trk){ const k = +d.trk; if(k===rec.track && audio.src) return audio.paused ? audio.play().catch(()=>{}) : audio.pause(); return playTrack(rec.jam, k); }
   if(d.jam) return toggleJam(d.jam);
   if(d.rm) { jam = jam.filter(x=>x!==d.rm); return saveJam(); }
   if(d.up) { const i=+d.up; if(i>0){ [jam[i-1],jam[i]]=[jam[i],jam[i-1]]; saveJam(); } return; }
@@ -1090,9 +945,6 @@ document.addEventListener('click', e=>{
   const id = t.id, s = st.cur;
   const act = {
     tLib(){ st.tab='lib'; drawList(); }, tJam(){ st.tab='jam'; drawList(); }, tRec(){ st.tab='rec'; drawList(); },
-    recPick, recOpen: recReopen, recForget,
-    plPlay(){ if(!audio.src) return playTrack(rec.jam, rec.track); audio.paused ? audio.play().catch(()=>{}) : audio.pause(); },
-    plPrev(){ stepTrack(-1); }, plNext(){ stepTrack(1); }, plBack(){ seekBy(-15); }, plFwd(){ seekBy(15); }, plClose: stopAudio,
     jPlay(){ if(jam[0]) openSong(jam[0]); }, jClear(){ jam=[]; saveJam(); },
     jShuf(){ for(let i=jam.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [jam[i],jam[j]]=[jam[j],jam[i]]; } saveJam(); },
     jFill(){ const pool=all().filter(x=>!jam.includes(x.id)&&hasChart(x.id)); const rest=all().filter(x=>!jam.includes(x.id)); for(let k=0;k<5;k++){ const p=(k<3&&pool.length)?pool:rest; if(!p.length)break; const i=Math.floor(Math.random()*p.length); const x=p.splice(i,1)[0]; const ri=rest.indexOf(x); if(ri>=0)rest.splice(ri,1); const pi=pool.indexOf(x); if(pi>=0)pool.splice(pi,1); jam.push(x.id);} saveJam(); },
@@ -1290,7 +1142,7 @@ drawList();
 const hm = location.hash.match(/^#song-([A-Za-z0-9_-]+)$/);
 if(hm && byId(hm[1])) openSong(hm[1]);
 else openSong(hasChart('x1') ? 'x1' : PRACTICE.id);
-recBoot();
+recInit();
 refreshSources().then(()=>{
   drawList();
   if(hm && byId(hm[1]) && st.cur !== hm[1]) openSong(hm[1]);

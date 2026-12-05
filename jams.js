@@ -1,11 +1,8 @@
-/* Jam recordings: audio files the user opens from a folder on their own device.
-   Nothing is uploaded or copied. The files are read in place by the browser, and
-   only the folder handle (where the browser supports it) is kept in IndexedDB so
-   the folder can be reopened on the next visit. */
+/* Jam recordings: the band's public Google Drive jam folder, listed in
+   recordings.js and opened in Drive's own player. No audio is in this repository. */
 (function (root) {
   'use strict';
   const AUDIO = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|mpeg|mp4|webm)$/i;
-  const DB_NAME = 'yaman-jam-folder', STORE = 'handle';
 
   const isAudio = name => AUDIO.test(name) && !/^\./.test(name);
   const stripExt = name => name.replace(AUDIO, '');
@@ -46,7 +43,7 @@
   const collator = typeof Intl !== 'undefined' ? new Intl.Collator('he', { numeric: true }) : null;
   const byName = (a, b) => collator ? collator.compare(a, b) : (a < b ? -1 : a > b ? 1 : 0);
 
-  /* entries: [{path:'folder/sub/file.mp3', file, modified}] where path is relative
+  /* entries: [{path:'folder/sub/file.mp3', url, modified}] where path is relative
      to the chosen folder. Every top-level audio file or top-level folder is one
      recording; recordings from the same date become one jam with several tracks. */
   function buildJams(entries) {
@@ -66,7 +63,7 @@
       if (label && !isPart(label) && !g.labels.includes(label)) g.labels.push(label);
       if (!g.names.includes(top)) g.names.push(top);
       g.modified = Math.max(g.modified, e.modified || 0);
-      g.tracks.push({ path: parts.join('/'), name: stripExt(parts[parts.length - 1]), file: e.file || null, handle: e.handle || null });
+      g.tracks.push({ path: parts.join('/'), name: stripExt(parts[parts.length - 1]), url: e.url || '' });
     }
     const jams = [...groups.values()].map(g => {
       g.tracks.sort((a, b) => byName(a.path, b.path));
@@ -83,46 +80,17 @@
     return jams;
   }
 
-  /* ---------- reading a folder ---------- */
-  async function walk(dir, prefix, out, depth) {
-    if (depth > 4) return;
-    for await (const [name, handle] of dir.entries()) {
-      if (name.startsWith('.')) continue;
-      if (handle.kind === 'directory') await walk(handle, prefix + name + '/', out, depth + 1);
-      else if (isAudio(name)) {
-        let modified = 0;
-        try { modified = (await handle.getFile()).lastModified; } catch (e) { modified = 0; }
-        out.push({ path: prefix + name, handle, modified });
-      }
-    }
-  }
-  async function scanHandle(dir) { const out = []; await walk(dir, '', out, 0); return out; }
-
-  /* <input webkitdirectory> gives "Chosen/sub/file.mp3"; drop the chosen folder. */
-  function fromFileList(files) {
-    return [...files].filter(f => isAudio(f.name)).map(f => {
-      const rel = (f.webkitRelativePath || f.name).split('/');
-      if (rel.length > 1) rel.shift();
-      return { path: rel.join('/'), file: f, modified: f.lastModified };
-    });
+  /* The published index (recordings.js): files in the band's public Drive folder. */
+  const ID = /^[A-Za-z0-9_-]{10,80}$/;
+  /* Drive will not stream its files into another site's <audio> element, and its
+     embedded player cannot play inside another site either, so each recording
+     opens in Drive's own player (or the Drive app on a phone). */
+  const driveUrl = id => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  function fromIndex(data) {
+    const files = data && Array.isArray(data.files) ? data.files : [];
+    return files.filter(f => f && typeof f.path === 'string' && ID.test(f.id || '') && isAudio(f.path))
+      .map(f => ({ path: f.path, url: driveUrl(f.id), modified: +f.modified || 0 }));
   }
 
-  function idb(mode, fn) {
-    return new Promise((resolve, reject) => {
-      if (typeof indexedDB === 'undefined') return resolve(null);
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => {
-        const db = req.result, tx = db.transaction(STORE, mode), r = fn(tx.objectStore(STORE));
-        tx.oncomplete = () => { db.close(); resolve(r && 'result' in r ? r.result : null); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
-      };
-    });
-  }
-  const saveHandle = h => idb('readwrite', s => s.put(h, 'dir'));
-  const loadHandle = () => idb('readonly', s => s.get('dir'));
-  const forgetHandle = () => idb('readwrite', s => s.delete('dir'));
-
-  root.JamRecordings = { isAudio, parseJamName, buildJams, scanHandle, fromFileList, saveHandle, loadHandle, forgetHandle };
+  root.JamRecordings = { isAudio, parseJamName, buildJams, fromIndex };
 })(typeof window !== 'undefined' ? window : globalThis);

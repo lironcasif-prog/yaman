@@ -44,25 +44,26 @@ new-songs file (`[{id, title, artist, lang}]`), or one combined
 
 ## Jam recordings
 
-The **הקלטות** tab plays the band's jam recordings from a folder on this device,
-for example the shared Google Drive folder synced to the computer. Choose the
-folder once with **בחירת תיקיית ההקלטות**.
+The **הקלטות** tab lists every jam recording in the band's public Google Drive
+folder, newest first and grouped by year. Tapping a jam opens it in Drive's own
+player in a new tab (the Drive app on a phone). No folder needs to be chosen and
+no audio is in this repository.
 
-- Every audio file (MP3, M4A, WAV, OGG, FLAC, MP4) at the top of the folder, and
-  every top-level subfolder, is one recording. The date comes from its name, such
-  as `14.9.18 א` or `ג'אם 12.9.19`, and recordings from the same date become one
-  jam with several parts. Jams are listed newest first, grouped by year.
-- The player at the bottom keeps playing while you open songs. It has play and
-  pause, 15 seconds back and forward, the previous and next part, and a seek bar.
-  It also works from the lock screen and media keys. The place in each recording
-  is remembered in this browser.
-- Files are played where they are. Nothing is uploaded, copied or sent to the
-  network. In Chrome and Edge the browser remembers the folder and asks once per
-  visit to read it again. Other browsers ask for the folder each visit.
-  **שכחת התיקייה** forgets it, and never deletes a recording.
-- Recordings are never part of this repository or the site: `.gitignore`
-  excludes audio files.
+- `recordings.js` is the published index: each file's path, date, size and Drive
+  id. Rebuild it after new recordings are added, from the folder as synced by
+  Google Drive for desktop on a Mac:
+  `node tools/recordings-index.cjs "<path to the synced jam folder>"`
+- Every audio file at the top of the folder, and every top-level subfolder, is one
+  recording. The date comes from its name, such as `14.9.18 א` or `ג'אם 12.9.19`,
+  and recordings from the same date become one jam with several parts.
+- A jam in several parts lists each part. The last recording opened is marked.
+- Drive does not allow its audio to play inside another site: it blocks both a
+  site's own audio player and its embedded player there. Opening Drive in a tab is the
+  route that works. For files over 100 MB, Drive asks once to **Play anyway**,
+  because it cannot scan large files for viruses.
+- Files stay in Drive. If the folder stops being shared publicly, playback stops.
+  Audio files are git-ignored.
 
 Keep reference files and converted pages local: no source PDFs or slide decks,
-rendered pages, base64 data, imported songbooks, recordings, private URLs, or group chat
+rendered pages, base64 data, imported songbooks, audio files, private URLs, or group chat
 exports in Git, the PR, or a deployment. Tests use synthetic data only.

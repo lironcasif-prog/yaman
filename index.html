@@ -89,24 +89,11 @@
 <label>בחירת קבצים<input id="srcFiles" type="file" accept=".json,application/json" multiple></label>
 <p id="srcResult" role="status"></p>
 <div class="r" style="justify-content:flex-end;flex:none"><button id="srcClear" class="btn" hidden>מחיקת דפי המקור מהדפדפן</button><button id="srcDone" class="btn">סגירה</button></div></div></dialog>
-<input id="recFiles" type="file" webkitdirectory multiple hidden>
-<footer class="player" id="player" hidden aria-label="נגן הקלטות">
-  <audio id="audio" preload="metadata"></audio>
-  <div class="pltitle"><b id="plJam"></b><span id="plTrack"></span></div>
-  <div class="plctl">
-    <button id="plPrev" aria-label="הקטע הקודם">⏮</button>
-    <button id="plBack" aria-label="15 שניות אחורה">−15</button>
-    <button id="plPlay" class="plplay" aria-label="ניגון">▶</button>
-    <button id="plFwd" aria-label="15 שניות קדימה">+15</button>
-    <button id="plNext" aria-label="הקטע הבא">⏭</button>
-  </div>
-  <div class="plseek"><span id="plNow">0:00</span><input id="plSeek" type="range" min="0" max="0" step="1" value="0" aria-label="מיקום בהקלטה"><span id="plDur">0:00</span></div>
-  <button id="plClose" class="plclose" aria-label="סגירת הנגן">×</button>
-</footer>
 <div class="toast" role="status" id="toast"></div>
 
 <script src="sources.js"></script>
 <script src="jams.js"></script>
+<script src="recordings.js"></script>
 <script src="charts.js"></script>
 <script src="app.js"></script>
 </body>

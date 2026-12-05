@@ -214,11 +214,24 @@ test('groups recordings into jams by date, newest first', () => {
   assert.deepEqual(Array.from(jams[2].tracks, t => t.path), ['6.9.18 א.MP3', '6.9.18 ב.MP3']);
 });
 
-test('a folder picked with webkitdirectory drops the chosen folder from paths', () => {
+test('the published index plays from Drive and skips anything that is not an id or audio', () => {
   const J = loadJams();
-  const entries = J.fromFileList([
-    { name: 'a.mp3', webkitRelativePath: 'Jams/1.1.26/a.mp3', lastModified: 1 },
-    { name: 'x.txt', webkitRelativePath: 'Jams/x.txt', lastModified: 1 }
-  ]);
+  const entries = J.fromIndex({ files: [
+    { path: '1.1.26/a.mp3', id: 'abcDEF123_-xyz', modified: 5 },
+    { path: 'slides.ppsx', id: 'abcDEF123_-xyz' },
+    { path: 'b.mp3', id: 'https://evil.example/x' },
+    { path: 'c.mp3' }
+  ] });
   assert.deepEqual(Array.from(entries, e => e.path), ['1.1.26/a.mp3']);
+  assert.equal(entries[0].url, 'https://drive.google.com/file/d/abcDEF123_-xyz/view');
+  assert.equal(J.fromIndex(undefined).length, 0);
+});
+
+test('the published index file parses and lists only audio with Drive ids', () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../recordings.js'), 'utf8'), sandbox);
+  const data = sandbox.window.JAM_RECORDINGS;
+  assert.ok(data.files.length > 0);
+  const J = loadJams();
+  assert.equal(J.fromIndex(data).length, data.files.length);
 });
