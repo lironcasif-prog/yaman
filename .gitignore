@@ -1,0 +1,18 @@
+# Local rehearsal sources and generated chart data are not part of the public site.
+/work/
+/outputs/
+/private/
+/local-data/
+/dist/
+*.pdf
+*.pptx
+*.key
+*.cho
+*.chopro
+*.chordpro
+*.pro
+pages.json
+newsongs.json
+source-map.txt
+Jam-Room.html
+Rehearsal-Songbook.*
