@@ -134,3 +134,5 @@ dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12p
   .seg button {padding:0 7px; font-size:.8125rem}
   .pager {gap:5px}.pager .btn {padding:6px 9px}.pgnum {min-width:84px}
 }
+.view-both .chordrack {float:none; width:auto; margin:0 0 18px}
+.view-both .diag {display:flex; flex-wrap:wrap}.view-both .dg {flex:0 0 72px}
