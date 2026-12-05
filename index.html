@@ -44,6 +44,19 @@
   </div>
 </form></dialog>
 
+<dialog id="inDlg"><form class="dlg" id="inForm">
+  <h2 id="inTitle">קטע אינסטרומנטלי</h2>
+  <label>שם הקטע<input id="inName" autocomplete="off" maxlength="40" placeholder="סולו"></label>
+  <div class="chips"><button type="button" class="chip" data-nm="פתיחה">פתיחה</button><button type="button" class="chip" data-nm="סולו">סולו</button><button type="button" class="chip" data-nm="מעבר">מעבר</button><button type="button" class="chip" data-nm="סיום">סיום</button></div>
+  <label>אקורדים בתיבות<textarea id="inBars" dir="ltr" rows="4" spellcheck="false" autocapitalize="characters" placeholder="Am G | F E | Am | Am x2"></textarea></label>
+  <p class="hint">קו <code>|</code> מפריד בין תיבות, וכמה אקורדים בין שני קווים חולקים תיבה. בלי קווים, כל אקורד הוא תיבה. <code>x2</code> בסוף שורה מסמן חזרה. כל שורה היא שורת תיבות.</p>
+  <div class="r" style="justify-content:flex-end;flex:none">
+    <button type="button" class="btn" id="inDel" hidden>מחיקת הקטע</button>
+    <button type="button" class="btn" id="inCancel">ביטול</button>
+    <button type="submit" class="btn red">שמירה</button>
+  </div>
+</form></dialog>
+
 <dialog id="chDlg"><form class="dlg" id="chForm">
   <h2 id="chTitle">אקורד</h2>
   <label>שם האקורד<input id="chName" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Am"></label>

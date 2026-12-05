@@ -14,6 +14,9 @@ A static, Hebrew-first rehearsal songbook. From the repository root, run
   arrow keys, rename, add or delete it, or mirror a whole line. Every change is saved
   in this browser as a personal version; **ייצוא תיקונים** downloads the corrected
   charts as one ChordPro file.
+- In that mode, **+ קטע אינסטרומנטלי** adds a named part (solo, intro, bridge, outro)
+  with rows of chords in bars, such as `Am G | F E | Am x2`. Tap an existing bar row to
+  edit or delete its part. Bar rows render as boxed bars with repeat signs.
 - `charts.js` holds the band's chord charts, which every visitor sees. A chart
   edited or imported in a browser takes priority over it there. Source pages
   (scans) are never part of this repository.

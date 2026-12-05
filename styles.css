@@ -144,3 +144,13 @@ dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12p
 .fixbar {position:sticky; bottom:0; z-index:5; display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:9px 14px; background:var(--paper); border-top:1px solid var(--line); box-shadow:0 -6px 18px #2117101f}
 .fixbar .hint {flex:1 1 100%; margin:0}.fixbar .btn:disabled {opacity:.4; cursor:default}#chQuick {display:flex; flex-wrap:wrap; gap:6px}
 @media (max-width:700px){.fixbar {padding:6px 8px; gap:4px}.fixbar .hint {display:none}.fixbar .btn {padding:6px 8px; font-size:.85rem}}
+.bars {display:flex; flex-wrap:wrap; align-items:stretch; margin:.35em 0; font:700 .9em/1.2 ui-monospace,monospace; row-gap:6px}
+.bars .bar {display:flex; gap:.9em; align-items:center; min-width:3.6em; padding:.35em .7em; border-block:1px solid var(--line)}
+.bars .bl {width:2px; background:#8a7a68; color:#8a7a68; font-size:.9em; display:flex; align-items:center; justify-content:center}.bars .bl.rp {width:auto; background:none; padding:0 2px; font-weight:700}
+.bars .times {align-self:center; margin-inline-start:.6em; color:#714529; font-weight:700}
+.insbtn {display:block; margin:.9em 0 .3em; padding:4px 12px; border:1px dashed #c9b9a6; border-radius:7px; background:none; color:#714529; font-size:.85rem}.insbtn:hover {background:#f6eee4}
+.instr {cursor:pointer; border-radius:7px; outline-offset:2px}.instr:hover,.instr:focus-visible {background:#f6eee4}
+#inForm .chips {display:flex; flex-wrap:wrap; gap:6px}
+.txt[dir=rtl] .bars {justify-content:flex-end}
+.bars .cell {display:flex; align-items:stretch; white-space:nowrap}
+@media (max-width:700px){.bars .bar {min-width:2.8em; padding:.35em .5em; gap:.6em}}
