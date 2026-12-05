@@ -762,7 +762,7 @@ function drawRec(){
   }
   if(rec.state==='loading'){ $('#count').textContent=''; $('#list').innerHTML = '<li class="empty">קורא את התיקייה…</li>'; return; }
   const v = recVisible(), tracks = rec.jams.reduce((a,j)=>a+j.tracks.length,0);
-  $('#count').textContent = `${v.length} ג׳אמים · ${tracks} הקלטות`;
+  $('#count').textContent = (v.length===1 ? 'ג׳אם אחד' : `${v.length} ג׳אמים`) + ' · ' + (tracks===1 ? 'הקלטה אחת' : `${tracks} הקלטות`);
   let yr = null, html = '';
   for(const {j,i} of v){
     const y = j.date && j.date.y ? j.date.y : 'בלי תאריך';
