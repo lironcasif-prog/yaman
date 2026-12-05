@@ -613,7 +613,7 @@ function drawSheet(keepScroll){
   el.innerHTML = `
     <div class="head">
       <button class="back" id="back">ספריית שירים</button>
-      <div class="songline"><div><div class="by">${esc(s.artist)}</div><h1 dir="auto">${esc(s.title)}</h1></div>
+      <div class="songline"><div class="ttl"><h1 dir="auto">${esc(s.title)}</h1><div class="by">${esc(s.artist)}</div></div>
       <button id="jamT" class="btn setbtn">${ji>=0?'✓ בסטליסט':'+ לסטליסט'}</button></div>
       <div class="songinfo"><span class="chartkind">${credit}</span>${key && view!=='source'?`<span>${hasSrc?'סולם דף האקורדים':'סולם'} <b dir="ltr">${esc(key)}</b></span>`:''}${c?.capo && view!=='source'?`<span>קאפו ${esc(c.capo)}</span>`:''}</div>
     </div>
