@@ -13,18 +13,25 @@ A static, Hebrew-first rehearsal songbook. From the repository root, run
 
 Run the dependency-free import smoke test with `node --test tests/songbook.test.cjs`.
 
-## Next: view local source pages
+## Local source pages
 
-The current app renders editable chord text. The next change is a separate
-reference view for user-selected score pages so their original layout stays
-intact. Keep the text editor and current chart import working unchanged.
-Do not transpose or render chord diagrams from an image-only score.
+**דפי מקור** in the library opens a picker for a local source package: the pages
+file (`{songId: [{label, start, end, pages: [base64 image]}]}`) together with the
+new-songs file (`[{id, title, artist, lang}]`), or one combined
+`{songs, pages}` file. Pages must be inline WebP, PNG or JPEG data; URLs are rejected.
 
-Use a synthetic fixture for tests. Keep reference files and converted pages
-local: no source PDFs or slide decks, rendered pages, base64 data, imported
-songbooks, private URLs, or group chat exports in Git, the PR, or a deployment.
-If persistence is needed, use local browser storage suitable for binary files
-rather than embedding the render in the application or adding it to localStorage.
-Verify that a missing source falls back to the existing chart, imported pages
-are readable on mobile, and selecting a new reference does not overwrite
-a personal chart or send a network request.
+- The pages are stored as image Blobs in IndexedDB (`yaman-source-pages`) for this
+  browser only. Nothing is fetched or uploaded, and nothing goes to localStorage.
+- A song with a source gets a **דף אקורדים / דף מקור / זה לצד זה** switch. The
+  source page is shown as is, so chords keep their place above the lyrics, with
+  page navigation and zoom. Transposing and chord diagrams apply only to the chart.
+  On phones, side by side falls back to the source page.
+- New songs from the package join the library. A package song whose title and
+  artist match an existing song is attached to that song instead.
+- Choosing a new package replaces the previous source pages. It never changes
+  personal charts, imported charts or the setlist. Songs without a source keep
+  the regular chart view.
+
+Keep reference files and converted pages local: no source PDFs or slide decks,
+rendered pages, base64 data, imported songbooks, private URLs, or group chat
+exports in Git, the PR, or a deployment. Tests use synthetic data only.

@@ -104,3 +104,33 @@ dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12p
 
 .meta {display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap}
 #importBook {border:0; background:transparent; color:var(--accent); text-decoration:underline; text-underline-offset:3px; padding:6px 0; font:inherit}
+
+/* ---------- source pages ---------- */
+.metalinks {display:flex; gap:12px}
+#srcOpen {border:0; background:transparent; color:var(--accent); text-decoration:underline; text-underline-offset:3px; padding:6px 0; font:inherit}
+.bad.src {background:#efe7f6; color:#5b3a78}
+.seg button {padding:0 11px; font-size:.875rem; font-weight:600}
+.seg button[aria-pressed=true] {background:#39322d; color:white}
+.body.view-both {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(18px,2.5vw,40px); align-items:start}
+.body.view-both>footer {grid-column:1/-1}
+.body.view-both .srcpane {position:sticky; top:66px}
+.chartpane {display:flow-root}
+.srcpane {display:grid; gap:10px; margin-bottom:18px}
+.srchead {display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 12px}
+.srcpick {display:flex; align-items:center; gap:6px; font-weight:600}
+.srcpick select {padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--paper)}
+.pager {display:flex; align-items:center; flex-wrap:wrap; gap:7px}
+.pgnum {min-width:96px; text-align:center; font-size:.875rem; font-weight:600}
+.pager .zoom {margin-inline-start:auto}
+.srcpage {overflow:auto; max-height:calc(100dvh - 190px); border:1px solid var(--line); border-radius:8px; background:white; touch-action:pan-x pan-y pinch-zoom}
+.srcpage img {display:block; width:calc(100% * var(--zoom,1)); max-width:none; height:auto}
+.view-source .srcpage {max-height:none}
+.view-source .srcpage img {max-width:calc(1000px * var(--zoom,1)); margin-inline:auto}
+@media(max-width:820px){
+  .wideonly {display:none}
+  .srcpage {max-height:none}
+}
+@media(max-width:600px){
+  .seg button {padding:0 7px; font-size:.8125rem}
+  .pager {gap:5px}.pager .btn {padding:6px 9px}.pgnum {min-width:84px}
+}

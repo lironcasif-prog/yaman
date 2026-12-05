@@ -21,7 +21,7 @@
       <input id="q" type="search" aria-label="חיפוש שיר או אמן" placeholder="חיפוש שיר או אמן…" autocomplete="off">
       <div class="chips" id="chips"></div>
     </div>
-    <div class="meta"><span id="count"></span><button id="importBook">ייבוא ספר שירים</button></div>
+    <div class="meta"><span id="count"></span><span class="metalinks"><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור</button></span></div>
     <ul class="list" id="list"></ul>
   </aside>
   <section class="sheetwrap" id="wrap">
@@ -59,8 +59,15 @@
 <p class="hint">בקובץ עם כמה שירים, התחילו כל שיר ב־<bdi>{title: שם השיר}</bdi>. לשירים עם שם זהה הוסיפו גם <bdi>{artist: שם האמן}</bdi>. הייבוא שומר על העריכות שכבר עשיתם.</p>
 <label>בחירת קבצים<input id="bookFiles" type="file" accept=".cho,.chopro,.chordpro,.pro,.txt,text/plain" multiple></label>
 <p id="importResult" role="status"></p><button id="doneImport" class="btn">סגירה</button></div></dialog>
+<dialog id="srcDlg"><div class="dlg"><h2>דפי מקור</h2>
+<p>בחרו מהמחשב או מהטלפון את חבילת דפי המקור: קובץ העמודים (JSON) וקובץ השירים החדשים, ביחד. העמודים נשמרים רק בדפדפן הזה ומוצגים ליד דף האקורדים, כמו שהם, עם האקורדים במקומם מעל המילים.</p>
+<p class="hint">שום דבר לא נשלח לרשת. בחירה של חבילה חדשה מחליפה את דפי המקור הקודמים, ולא נוגעת בדפי האקורדים, בעריכות או בסטליסט.</p>
+<label>בחירת קבצים<input id="srcFiles" type="file" accept=".json,application/json" multiple></label>
+<p id="srcResult" role="status"></p>
+<div class="r" style="justify-content:flex-end;flex:none"><button id="srcClear" class="btn" hidden>מחיקת דפי המקור מהדפדפן</button><button id="srcDone" class="btn">סגירה</button></div></div></dialog>
 <div class="toast" role="status" id="toast"></div>
 
+<script src="sources.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
