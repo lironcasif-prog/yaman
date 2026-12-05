@@ -16,3 +16,12 @@
   .band-copy h1 {font-size:clamp(2.6rem,10vw,4rem); margin-bottom:22px}
   .band-photo {aspect-ratio:4/3}
 }
+
+.band-gallery {max-width:1400px; margin:clamp(48px,7vw,100px) auto 0; border-top:1px solid #514234; padding-top:30px}
+.band-gallery h2 {font-size:clamp(1.6rem,3vw,2.3rem); margin:0 0 24px; letter-spacing:-.03em}
+.gallery-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px}
+.gallery-grid figure {margin:0}
+.gallery-grid a {display:block; border-radius:8px}
+.gallery-grid img,.gallery-grid video {display:block; width:100%; aspect-ratio:16/10; object-fit:contain; background:#161310; border-radius:8px}
+.gallery-grid figcaption {padding-top:9px; color:#d7c4ab; font-size:.9375rem}
+@media(max-width:600px){.gallery-grid {grid-template-columns:1fr; gap:24px}}
