@@ -9,7 +9,17 @@ test('a file name becomes a song and an artist', () => {
   assert.deepEqual(parseName('ימי בנימינה - אהוד בנאי'), { title: 'ימי בנימינה', artist: 'אהוד בנאי' });
   assert.deepEqual(parseName('03. Blackbird – The Beatles'), { title: 'Blackbird', artist: 'The Beatles' });
   assert.deepEqual(parseName('Let_It_Be'), { title: 'Let It Be', artist: '' });
-  assert.deepEqual(parseName('שיר - אמן - גרסה'), { title: 'שיר', artist: 'אמן - גרסה' });
+  assert.deepEqual(parseName('שיר - אמן - עיבוד'), { title: 'שיר', artist: 'אמן - עיבוד' });
+});
+
+test('which copy of a song it is does not become part of its name', () => {
+  /* The same song arrives as an easy version, a second key and a draft. They
+     are one song, and the name has to say so or the library holds it twice. */
+  for (const stem of ['ירח מילים ואקורדים גרסה קלה', 'ירח גרסה מלאה', 'ירח טיוטא'])
+    assert.deepEqual(parseName(stem), { title: 'ירח', artist: '' });
+  assert.deepEqual(parseName('לא עוזב את העיר Em level 2'), { title: 'לא עוזב את העיר', artist: '' });
+  assert.deepEqual(parseName('בגלל הרוח מילים ואקורדים סולם E'), { title: 'בגלל הרוח', artist: '' });
+  assert.deepEqual(parseName('בטי בם גרסה פשוטה לה מינור'), { title: 'בטי בם', artist: '' });
 });
 
 test('a song id is stable and fits the importer', () => {
@@ -81,4 +91,11 @@ test('a page lands on the song already in the library', () => {
   const glued = matchLibrary(library, { title: 'גשם בנזין', artist: '' }, 'גשם בנזין');
   assert.equal(glued.song.id, 'h9');
   assert.equal(matchLibrary(library, { title: 'שיר אחר', artist: '' }, 'שיר אחר'), null);
+});
+
+test('a track number is told apart from a song that opens on a number', () => {
+  assert.deepEqual(parseName('03. Blackbird – The Beatles'), { title: 'Blackbird', artist: 'The Beatles' });
+  assert.deepEqual(parseName('01 ימי בנימינה - אהוד בנאי'), { title: 'ימי בנימינה', artist: 'אהוד בנאי' });
+  assert.deepEqual(parseName('4 לפנות בוקר'), { title: '4 לפנות בוקר', artist: '' });
+  assert.deepEqual(parseName('500 miles'), { title: '500 miles', artist: '' });
 });

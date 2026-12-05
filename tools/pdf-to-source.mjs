@@ -73,27 +73,38 @@ const NOISE = [
   /\((?:מצגת|מצגות|ללימוד|לימוד|תרגול|חזרה|wide|simple|easy|full|final|new|v\d+)\)/gi,
   W('מילים\\s*ואקורדים|אקורדים\\s*ומילים|מילים\\s*ולחן|מילים\\s*ולחן\\s*ועיבוד|מילים\\s*בלבד|אקורדים\\s*בלבד'),
   W('ללא\\s*מודולציה|עם\\s*מודולציה|בלי\\s*קאפו|ללימוד|לימוד|תרגול|מצגת|מצגות'),
-  /(?<=^|\s)(?:wide|simple|easy|chords?|lyrics?|sheet|final|copy)(?=\s|$)/gi,
-  /[-–—]?\s*(?<=^|\s)(?:אקורדים|מילים)\s*$/g
+  /(?<=^|\s)(?:wide|simple|easy|chords?|lyrics?|sheet|final|copy|and)(?=\s|$)/gi,
+  /[-–—]?\s*(?<=^|\s)(?:אקורדים|מילים)\s*$/g,
+  /* How hard this copy is to play, or which key it is in, is not its name:
+     "לא עוזב את העיר Em level 2" and "ירח גרסה קלה" are the same song, and
+     keeping them apart leaves the library with the same song three times. */
+  W('גרסה\\s*(?:פשוטה|קלה|מלאה|מקורית|ב|א|\\d)?|גרסת|גירסה|פשוט|פשוטה|פשטוה|רמה\\s*[אב\\d]|סולם|טיוטא|טיוטה|מקור'),
+  /(?<=^|\s)(?:level|ver(?:sion)?|part)\s*\d*(?=\s|$)/gi,
+  W('(?:לה|רה|מי|פה|סול|סי|דו)\\s*(?:מינור|מז׳ור|מזור|מאז׳ור)')
 ];
 /* A key written into the name, such as "(Em)" or a trailing "Am", "C", "G". */
-const KEY_RE = /(?<=^|\s|\()([A-G](?:#|b)?m?)(?=\)|\s|$)/g;
+const KEY_RE = /(?<=^|\s|\()([A-G](?:#|b)?[mM]?)(?=\)|\s|$)/g;
 
 function stripNoise(s) {
   /* "Bmמילים" is a key that lost its space; Latin never runs into Hebrew. */
   let out = ` ${s} `.replace(/([A-Za-z#])(?=[֐-׿])/g, '$1 ')
-                    .replace(/([֐-׿])(?=[A-Za-z])/g, '$1 ');
+                    .replace(/([֐-׿])(?=[A-Za-z])/g, '$1 ')
+                    /* "...ואקורדים1" is a second copy, and the 1 hides the word
+                       underneath it from everything below. */
+                    .replace(/([֐-׿])\d{1,2}(?=\s|$)/g, '$1');
   for (const re of NOISE) out = out.replace(re, ' ');
   out = out.replace(KEY_RE, ' ').replace(/\(\s*\)/g, ' ').replace(/[()]/g, ' ');
   out = out.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  out = out.replace(/\s+ב[-–—]?$/, '');     /* what is left of "אור גדול ב E" */
   out = out.replace(/[\s-–—]+$/, '').replace(/^[\s-–—]+/, '');
   return out.replace(/([֐-׿])\d{1,2}$/, '$1').trim();   /* "...שמיר1" is a second copy */
 }
 
 /* "01 ימי בנימינה - אהוד בנאי" -> title + artist. A name with no dash is all title. */
 function parseName(stem) {
-  /* "03. שיר" is a track number; "4 לפנות בוקר" is the song. */
-  const s = stripNoise(stem.replace(/^(?:\d{2,}[\s._-]+|\d+[._-]+\s*)/, ''));
+  /* "03. שיר" is a track number; "4 לפנות בוקר" and "500 miles" are the song.
+     A track number is written as one: it carries a separator, or a leading nought. */
+  const s = stripNoise(stem.replace(/^(?:0\d+[\s._-]+|\d+[._-]+\s*)/, ''));
   /* A dash with a space on either side separates; "בן-גוריון" does not. */
   const parts = s.split(/\s+[-–—]\s*|\s*[-–—]\s+/);
   if (parts.length >= 2) {

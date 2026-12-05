@@ -93,6 +93,26 @@ does, so a sheet for a song already listed lands on that song.
   capo written on the page becomes the chart's `capo` field.
 - Check the result. The run marks a song `?` when it comes out with very few
   chords or lines, and `--print` shows the chart it made.
+- `--whole-only` keeps just the sheets that are the whole song: words and chords
+  all the way through, not a first verse or a page of words alone. The bar is
+  `--min-chords` (8), `--min-lines` (8) and `--min-cover` (0.6, the share of the
+  sung lines that carry a chord). What it drops is listed by name at the end.
+- The same song often arrives as several files — a draft, an easy version, a
+  second key. They land on one song, and the fullest sheet is the one kept.
+
+### From a Word file
+
+A `.docx` chord sheet is laid out by eye in a proportional font, so the spaces
+in it do not say where a chord sits. Export it to PDF first — in Word, Save As
+→ PDF — and run the tool above on the PDF, where every chord carries its real
+position on the page. `tools/docx-to-pdf.ps1` does a whole folder at once:
+
+```
+powershell -File tools/docx-to-pdf.ps1 -In <folder> -Out <folder>
+```
+
+It needs Word on the machine, reads each file read-only and writes nothing back
+to the originals.
 
 ### Making the source-page package from PDFs
 

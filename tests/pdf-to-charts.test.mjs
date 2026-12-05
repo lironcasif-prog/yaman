@@ -3,7 +3,7 @@
    in the shape pdf.js reports, no PDF and nothing installed. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pairLine, isChordRow, chordOnly, plainLine } from '../tools/pdf-to-charts.mjs';
+import { pairLine, isChordRow, chordOnly, plainLine, coverage } from '../tools/pdf-to-charts.mjs';
 
 const row = (...items) => ({ y: 0, h: 24, items: items.map(([x, w, s]) => ({ x, w, s })) });
 
@@ -42,4 +42,35 @@ test('a bracket is turned back the right way round', () => {
   /* The PDF stores the glyphs as drawn, so the brackets come out mirrored. */
   const paren = row([100, 20, ')סול('], [130, 30, 'פתיחה']);
   assert.equal(plainLine(paren), 'פתיחה (סול)');
+});
+
+/* Only a whole song goes in: words all the way through, chords all the way
+   through. Coverage is what tells that apart from a page that stops after the
+   first verse, or one that never had a chord on it. */
+test('coverage counts the sung lines that carry a chord', () => {
+  const whole = ['[Em]כל כך הרבה זמן', '[D]לא דיברנו שנינו', 'Am G', 'ועכשיו את כאן'].join('\n');
+  const { lyricLines, cover } = coverage(whole);
+  assert.equal(lyricLines, 3);
+  assert.equal(cover, 1);
+});
+
+test('words with no chords at all come out at nought', () => {
+  const words = ['כל כך הרבה זמן', 'לא דיברנו שנינו', 'ועכשיו את כאן'].join('\n');
+  const { lyricLines, cover } = coverage(words);
+  assert.equal(lyricLines, 3);
+  assert.equal(cover, 0);
+});
+
+test('a sheet that gives up after the first verse is counted as half a song', () => {
+  const half = ['# בית', '[Em]כל כך הרבה זמן', '[D]לא דיברנו שנינו', '# פזמון', 'ועכשיו את כאן', 'ואין מה להגיד'].join('\n');
+  const { lyricLines, cover } = coverage(half);
+  assert.equal(lyricLines, 4);
+  assert.equal(cover, 0.5);
+});
+
+test('a chord line of its own covers the lyric under it, once', () => {
+  const pair = ['Em D Am', 'כל כך הרבה זמן', 'לא דיברנו שנינו'].join('\n');
+  const { lyricLines, cover } = coverage(pair);
+  assert.equal(lyricLines, 2);
+  assert.equal(cover, 0.5);
 });

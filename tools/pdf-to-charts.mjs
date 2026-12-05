@@ -21,7 +21,9 @@ const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 /* app.js decides what a chord is; this is the same rule, so a chart made here
    renders there. */
 const CRE = /^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|°|ø|\d|\(|\)|#|b)*)(?:\/([A-G])([#b]?))?$/;
-const FILL = /^(x\d+|\d+x|\|+|-+|\/|\.{1,3}|%|N\.C\.|\*|:|,)$/i;
+/* Not a chord but part of how a chord line is written: a bar, a repeat, a
+   stroke mark. A sheet that scores the beats in slashes is still a chord line. */
+const FILL = /^(x\d+|\d+x|\|+|-+|\/+|\\+|\.{1,3}|%|N\.C\.|\*|:|,)$/i;
 const isChord = t => CRE.test(t);
 const HE = /[\u0590-\u05FF]/;
 const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -58,19 +60,48 @@ function bodyHeight(rows) {
 const rowText = r => r.items.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim();
 
 /* ---------- words ---------- */
+/* How wide each character is, in ems, as Arial draws it — the font these
+   sheets are set in. A PDF reports how wide a run of text is but not where the
+   words inside it sit, so the run is shared out by what the letters actually
+   take up. Counting letters instead puts a chord a word off: "ו" is a quarter
+   of an em and "ש" is nearly three quarters. */
+const EM = {
+  "0":0.556, "1":0.556, "2":0.556, "3":0.556, "4":0.556, "5":0.556, "6":0.556, "7":0.556,
+  "8":0.556, "9":0.556, " ":0.278, "!":0.278, "\"":0.355, "#":0.556, "$":0.556, "%":0.889,
+  "&":0.667, "'":0.191, "(":0.333, ")":0.333, "*":0.389, "+":0.584, ",":0.278, "-":0.333,
+  ".":0.278, "/":0.278, ":":0.278, ";":0.278, "<":0.584, "=":0.584, ">":0.584, "?":0.556,
+  "@":1.015, "A":0.667, "B":0.667, "C":0.722, "D":0.722, "E":0.667, "F":0.611, "G":0.778,
+  "H":0.722, "I":0.278, "J":0.5, "K":0.667, "L":0.556, "M":0.833, "N":0.722, "O":0.778,
+  "P":0.667, "Q":0.778, "R":0.722, "S":0.667, "T":0.611, "U":0.722, "V":0.667, "W":0.944,
+  "X":0.667, "Y":0.667, "Z":0.611, "[":0.278, "\\":0.278, "]":0.278, "^":0.469, "_":0.556,
+  "`":0.333, "a":0.556, "b":0.556, "c":0.5, "d":0.556, "e":0.556, "f":0.278, "g":0.556,
+  "h":0.556, "i":0.222, "j":0.222, "k":0.5, "l":0.222, "m":0.833, "n":0.556, "o":0.556,
+  "p":0.556, "q":0.556, "r":0.333, "s":0.5, "t":0.278, "u":0.556, "v":0.5, "w":0.722,
+  "x":0.5, "y":0.5, "z":0.5, "{":0.334, "|":0.26, "}":0.334, "~":0.584, "א":0.563,
+  "ב":0.542, "ג":0.399, "ד":0.508, "ה":0.602, "ו":0.247, "ז":0.382, "ח":0.599, "ט":0.59,
+  "י":0.247, "ך":0.509, "כ":0.461, "ל":0.463, "ם":0.599, "מ":0.601, "ן":0.247, "נ":0.353,
+  "ס":0.574, "ע":0.529, "ף":0.566, "פ":0.546, "ץ":0.461, "צ":0.479, "ק":0.55, "ר":0.509,
+  "ש":0.694, "ת":0.643, "׳":0.236, "״":0.417, "־":0.383, "–":0.556, "—":1, "…":1
+};
+const OTHER = 0.55;                    /* an unknown letter, near the average */
+const MARK = /[\u0591-\u05C7\u200d]/;   /* vowel points take up no room of their own */
+const spanOf = s => [...s].reduce((a, c) => a + (MARK.test(c) ? 0 : EM[c] ?? OTHER), 0);
+
 /* An item can hold several words; their widths are not reported, so they are
    shared out by length. Hebrew runs right to left, so word one sits rightmost. */
 function wordsOf(item, rtl) {
-  const parts = item.s.split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return [{ s: item.s.trim(), x: item.x, w: item.w }];
-  const chars = parts.reduce((a, p) => a + p.length, 0) + (parts.length - 1);
-  const unit = item.w / chars;
+  /* The item's own spaces, leading and trailing ones included, take up room on
+     the page, so every piece is placed by what stands before it. */
+  const unit = item.w / (spanOf(item.s) || 1);
   const out = [];
-  let cursor = rtl ? item.x + item.w : item.x;
-  for (const p of parts) {
-    const w = p.length * unit;
-    if (rtl) { out.push({ s: p, x: cursor - w, w }); cursor -= w + unit; }
-    else { out.push({ s: p, x: cursor, w }); cursor += w + unit; }
+  for (const m of item.s.matchAll(/\S+/g)) {
+    const before = spanOf(item.s.slice(0, m.index)) * unit, w = spanOf(m[0]) * unit;
+    out.push({
+      s: m[0],
+      x: rtl ? item.x + item.w - before - w : item.x + before,
+      w,
+      loose: m.index > 0,
+    });
   }
   return out;
 }
@@ -78,16 +109,42 @@ function wordsOf(item, rtl) {
 /* Reading order: Hebrew from the right, everything else from the left. */
 const inOrder = (list, rtl) => [...list].sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
 
+/* A PDF breaks a word wherever it changes how it draws it, so "Em" can arrive
+   as "E" and then "m". Pieces that touch on the page are one word — the gap is
+   what says otherwise, and it is the same rule join() reads a line by. */
+function glue(list, rtl) {
+  const out = [];
+  for (const piece of inOrder(list, rtl)) {
+    const prev = out[out.length - 1];
+    const gap = prev ? (rtl ? prev.x - (piece.x + piece.w) : piece.x - (prev.x + prev.w)) : Infinity;
+    const em = Math.max(piece.w / Math.max(piece.s.length, 1), 3);
+    if (prev && !piece.loose && gap < em * 0.35) {
+      prev.s += piece.s;
+      const left = Math.min(prev.x, piece.x), right = Math.max(prev.x + prev.w, piece.x + piece.w);
+      prev.x = left; prev.w = right - left;
+    } else out.push({ ...piece });
+  }
+  return out;
+}
+
+/* Chords are Latin wherever the song is, so their pieces are always put back
+   together left to right. */
 function chordTokens(row) {
   const out = [];
   for (const it of row.items) {
-    const parts = it.s.split(/\s+/).filter(Boolean);
-    const chars = parts.reduce((a, p) => a + p.length, 0) + (parts.length - 1) || 1;
-    const unit = it.w / chars;
-    let cursor = it.x;
-    for (const p of parts) { out.push({ s: p, x: cursor, w: p.length * unit }); cursor += (p.length + 1) * unit; }
+    const unit = it.w / (spanOf(it.s) || 1);
+    for (const m of it.s.matchAll(/\S+/g)) {
+      /* A space inside the item already separates two chords; only the seam
+         between items is in doubt. */
+      out.push({
+        s: m[0],
+        x: it.x + spanOf(it.s.slice(0, m.index)) * unit,
+        w: spanOf(m[0]) * unit,
+        loose: m.index > 0,
+      });
+    }
   }
-  return out;
+  return glue(out, false);
 }
 
 function isChordRow(row) {
@@ -101,14 +158,17 @@ function isChordRow(row) {
   return chords > 0;
 }
 
-/* The chord belongs over the word it is drawn over; overlap first, then the
-   nearest edge. Direction does not enter into it, which is the point. */
+/* The chord belongs over the word it is drawn over: the word it covers most of
+   — a chord that straddles two words is sung on the one it sits over, not on
+   whichever the reading order happened to reach first — and failing any, the
+   nearest. Direction does not enter into it, which is the point. */
 function nearestWord(chord, words) {
-  let best = -1, bestD = Infinity;
+  let best = -1, bestD = Infinity, bestOver = 0;
   words.forEach((w, i) => {
-    const d = chord.x + chord.w < w.x ? w.x - (chord.x + chord.w)
-            : chord.x > w.x + w.w ? chord.x - (w.x + w.w) : 0;
-    if (d < bestD) { bestD = d; best = i; }
+    const over = Math.min(chord.x + chord.w, w.x + w.w) - Math.max(chord.x, w.x);
+    if (over > 0) {
+      if (over > bestOver) { bestOver = over; bestD = 0; best = i; }
+    } else if (!bestOver && -over < bestD) { bestD = -over; best = i; }
   });
   return { index: best, distance: bestD };
 }
@@ -121,7 +181,7 @@ const NEAR = 22;          /* a chord this close to a word is a chord on that wor
    of its own — which app.js draws above the lyric, as the page has it. */
 function pairLine(chordRow, lyricRow) {
   const rtl = HE.test(rowText(lyricRow));
-  const words = inOrder(lyricRow.items.flatMap(it => wordsOf(it, rtl)), rtl);
+  const words = glue(lyricRow.items.flatMap(it => wordsOf(it, rtl)), rtl);
   const marks = words.map(() => []);
   const before = [];
   let close = 0, total = 0;
@@ -140,7 +200,7 @@ function pairLine(chordRow, lyricRow) {
 
 const plainLine = row => {
   const rtl = HE.test(rowText(row));
-  return join(inOrder(row.items.flatMap(it => wordsOf(it, rtl)), rtl), rtl, w => txt(w, rtl));
+  return join(glue(row.items.flatMap(it => wordsOf(it, rtl)), rtl), rtl, w => txt(w, rtl));
 };
 
 /* A PDF often stores one word as several pieces — "עבודה" as "עבוד" then "ה".
@@ -167,7 +227,7 @@ function join(words, rtl, render) {
 const chordOnly = (row, rtl) => inOrder(chordTokens(row), rtl).map(t => t.s).join(' ');
 
 /* ---------- one song ---------- */
-async function chartOf(getDocument, file) {
+async function chartOf(getDocument, file, name = {}) {
   const task = getDocument({ data: new Uint8Array(await readFile(file)), isEvalSupported: false, useSystemFonts: true });
   const doc = await task.promise;
   const pages = [];
@@ -187,6 +247,22 @@ async function chartOf(getDocument, file) {
   const header = new Set([...tops.entries()].filter(([, n]) => n >= 2 && pages.length > 1).map(([t]) => t));
   /* And on a one-page sheet, or a header that changes, it still says what it is. */
   const TITLED = /מילים\s*ו(?:לחן|אקורדים)|לחן\s*:|מילים\s*:|עיבוד\s*:/;
+  /* A sheet that just prints its own name at the top says nothing a lyric says,
+     and the song is already titled in the library. */
+  const bare = s => s.replace(/[^֐-׿A-Za-z0-9]+/g, '');
+  const wanted = bare(name.title || '');
+  /* The heading is the file's own name, but rarely letter for letter: it may
+     spell the singer differently or put the key after it. A shared opening is
+     enough, and a lyric that opens on the song's own title is a line of five
+     words, not a heading of two. */
+  const isTitleRow = line => {
+    if (!wanted || wanted.length < 6) return false;
+    const b = bare(line);
+    if (b.includes(wanted) && b.length < wanted.length * 3) return true;
+    let i = 0;
+    while (i < b.length && i < wanted.length && b[i] === wanted[i]) i++;
+    return i >= 6 && b.length < wanted.length * 2;
+  };
 
   const rtl = pages.flat().some(r => HE.test(rowText(r)));
   const out = [];
@@ -199,7 +275,7 @@ async function chartOf(getDocument, file) {
          no lyric says it. It has to be read in order first: on the raw row the
          line is still back to front, which puts the colon before its word. */
       const ordered = plainLine(r);
-      if (TITLED.test(ordered)) {
+      if (TITLED.test(ordered) || isTitleRow(ordered)) {
         const m = ordered.match(/capo\s*:?\s*(\d{1,2})/i);   /* often written on that same line */
         if (m) fromHeader = +m[1];
         dropped++;
@@ -232,15 +308,47 @@ async function chartOf(getDocument, file) {
   const text = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const chords = (text.match(/\[[^\]]+\]/g) || []).length;
   const lines = text.split('\n').filter(l => l.trim()).length;
-  return { text, chords, lines, dropped, capo };
+  return { text, chords, lines, dropped, capo, ...coverage(text) };
+}
+
+/* A sheet that carries only the first verse, or words with no chords at all, is
+   not a chart of the song. Coverage is the share of the sung lines that have a
+   chord on them or a chord line of their own just above — it is what tells a
+   whole song apart from a page that gave up after the intro. */
+const LETTER = /[A-Za-z֐-׿]/;
+const isChordText = s => {
+  const t = s.trim().split(/\s+/).filter(Boolean);
+  return t.length > 0 && t.every(w => {
+    const c = w.replace(/^[|(:]+|[|):]+$/g, '');
+    return !c || FILL.test(c) || isChord(c);
+  });
+};
+function coverage(text) {
+  let lyricLines = 0, covered = 0, chordAbove = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) { chordAbove = false; continue; }
+    if (isChordText(line)) { chordAbove = true; continue; }
+    const bare = line.replace(/\[[^\]]*\]/g, '');
+    if (!LETTER.test(bare)) { chordAbove = false; continue; }
+    lyricLines++;
+    if (line.includes('[') || chordAbove) covered++;
+    chordAbove = false;
+  }
+  return { lyricLines, cover: lyricLines ? covered / lyricLines : 0 };
 }
 
 /* ---------- main ---------- */
 function args(argv) {
-  const o = { in: path.join(ROOT, 'work'), out: path.join(ROOT, 'charts-from-pdf.json'), only: '', print: false };
+  const o = { in: path.join(ROOT, 'work'), out: path.join(ROOT, 'charts-from-pdf.json'), only: '', print: false,
+              wholeOnly: false, minChords: 8, minLines: 8, minCover: 0.6 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => argv[++i];
-    if (a === '--in') o.in = path.resolve(next());
+    if (a === '--whole-only') o.wholeOnly = true;
+    else if (a === '--min-chords') o.minChords = +next();
+    else if (a === '--min-lines') o.minLines = +next();
+    else if (a === '--min-cover') o.minCover = +next();
+    else if (a === '--in') o.in = path.resolve(next());
     else if (a === '--out') o.out = path.resolve(next());
     else if (a === '--only') o.only = next();
     else if (a === '--print') o.print = true;
@@ -264,28 +372,53 @@ async function main() {
     .sort(new Intl.Collator('he', { numeric: true }).compare);
   if (!files.length) { console.error('לא נמצאו קבצי PDF.'); process.exit(1); }
 
-  const songs = [], charts = {}, thin = [];
+  const songs = [], charts = {}, thin = [], skipped = [];
+  const best = new Map();          /* id -> how good the chart already kept is */
+  const newSong = new Map();       /* id -> the song entry, until it is wanted */
   for (const f of files) {
     const stem = path.parse(f).name;
     let { title, artist } = parseName(stem);
     const hit = matchLibrary(library, { title, artist }, stem);
-    let id;
+    let id, fresh = null;
     if (hit) { ({ title, artist } = hit.song); id = hit.song.id; }
     else {
       if (!artist) { const s = splitByKnownArtist(title, library); if (s) ({ title, artist } = s); }
       id = songId(title, artist);
-      songs.push({ id, title, artist, lang: langOf(title), plays: 1 });
+      fresh = { id, title, artist, lang: langOf(title), plays: 1 };
     }
-    const { text, chords, lines, capo } = await chartOf(getDocument, path.join(o.in, f));
+    const made = await chartOf(getDocument, path.join(o.in, f), { title, artist });
+    const { text, chords, lines, capo, lyricLines, cover } = made;
+    const label = `${title}${artist ? ' · ' + artist : ''}`;
+    const short = `${lines} שורות, ${chords} אקורדים, ${Math.round(cover * 100)}% מהשורות עם אקורדים`;
+
+    /* Only a whole song: words all through, chords all through. */
+    const whole = chords >= o.minChords && lyricLines >= o.minLines && cover >= o.minCover;
+    if (!whole && o.wholeOnly) {
+      skipped.push(`${label} (${short})`);
+      console.log(`  ✗ ${label} — ${short}`);
+      continue;
+    }
+    /* The same song often comes as several files — a draft, an easy version, a
+       second key. The fullest one wins, not the last one read. */
+    const score = [cover, chords, lines];
+    const prev = best.get(id);
+    if (prev && !(score[0] > prev[0] + 0.05 || (Math.abs(score[0] - prev[0]) <= 0.05 && score[1] > prev[1]))) {
+      console.log(`  = ${label} — גרסה קודמת מלאה יותר, מדלג (${short})`);
+      continue;
+    }
+    best.set(id, score);
+    if (fresh) newSong.set(id, fresh);
     charts[id] = capo ? { t: text, capo } : { t: text };
-    const flag = chords < 4 || lines < 4;
-    if (flag) thin.push(`${title} (${chords} אקורדים, ${lines} שורות)`);
-    console.log(`  ${flag ? '?' : '✓'} ${title}${artist ? ' · ' + artist : ''} — ${lines} שורות, ${chords} אקורדים${hit ? ' ↩' : ''}`);
+    const flag = !whole;
+    if (flag) thin.push(`${label} (${short})`);
+    console.log(`  ${flag ? '?' : '✓'} ${label} — ${short}${hit ? ' ↩' : ''}`);
     if (o.print) console.log('\n' + text + '\n');
   }
+  for (const [id, s] of newSong) if (charts[id]) songs.push(s);
   await writeFile(o.out, JSON.stringify({ songs, charts }, null, 1));
   console.log(`\nנכתבו ${Object.keys(charts).length} דפי אקורדים ל־${o.out}`);
   if (thin.length) console.log(`\nכדאי לבדוק ידנית: ${thin.join(' · ')}`);
+  if (skipped.length) console.log(`\nדולגו ${skipped.length} קבצים שאינם שיר שלם עם אקורדים:\n  ${skipped.join('\n  ')}`);
   if (o.merge) await merge({ songs, charts }, o.replace);
 }
 
@@ -323,6 +456,6 @@ const help = () => `
   התוצאה נכתבת ל־charts-from-pdf.json ואינה נכנסת ל־charts.js מעצמה.
 `;
 
-export { pairLine, isChordRow, wordsOf, nearestWord, rowsOf, chordOnly, plainLine };
+export { pairLine, isChordRow, wordsOf, nearestWord, rowsOf, chordOnly, plainLine, coverage };
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invoked) main().catch(e => { console.error(e); process.exit(1); });
