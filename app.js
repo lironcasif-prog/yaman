@@ -336,10 +336,15 @@ function chordLine(line){
    over. Here the two become one, with [Am] standing where the chord stood, so
    the song transposes and shows its diagrams like every other song.
 
-   The column is read as it is written. A Hebrew sheet puts the first letter of
-   the line at the right of the screen and so does the chord over it, and both
-   lines are stored from that same first letter — so one offset is the right
-   place in either direction, with nothing to reverse. */
+   A Hebrew sheet comes in one of two ways, and they are mirror images. In a
+   sheet written right to left, the first chord of the line is also the first
+   thing in the chord line, so one offset is the right place in either
+   direction. In a sheet written in a left-to-right editor, the Hebrew line is
+   drawn from the left edge backwards while the chord line runs forward, so the
+   chord written first belongs to the LAST word. Nothing in the text itself
+   tells the two apart, so the box shows what it read and "הפוך כיוון" turns
+   the Hebrew lines around. */
+const HEB = /[֐-׿]/;
 const PASTE_JUNK = /^\s*(?:https?:\/\/|www\.)|tab4u|ultimate[- ]guitar|כל הזכויות|all rights reserved/i;
 const PASTE_CREDIT = /^\s*(?:מילים(?:\s*ו(?:לחן|אקורדים))?|לחן|עיבוד|ביצוע|words|music|lyrics)\s*[:：]/i;
 const PASTE_CAPO = /^\s*(?:capo|קאפו)\s*[:：]?\s*(\d{1,2})\s*$/i;
@@ -359,7 +364,7 @@ function pasteAt(text, column) {
 
 /* One chord line and the line under it, written as one. A bar line or an "x2"
    belongs to a row of bars, not over a word, so it is left out here. */
-function pasteMerge(chordRow, lyric) {
+function pasteMerge(chordRow, lyric, flip) {
   const marks = [];
   for (const m of chordRow.matchAll(/\S+/g)) {
     const name = m[0].replace(/^[|(:]+|[|):]+$/g, '');
@@ -367,14 +372,32 @@ function pasteMerge(chordRow, lyric) {
   }
   if (!marks.length) return null;
   let out = lyric.replace(/\s+$/, '');
+  const turn = flip && HEB.test(out);
+  if (turn) {
+    /* The chord stands over a column counted from the left, and the Hebrew word
+       under it is the one whose own columns, counted from the right, meet it. */
+    const L = out.length;
+    const words = [...out.matchAll(/\S+/g)]
+      .map(m => ({ at: m.index, from: L - m.index - m[0].length, to: L - m.index }));
+    for (const mark of marks) {
+      const from = mark.at, to = mark.at + mark.name.length;
+      let best = words[0], over = -Infinity;
+      for (const w of words) {
+        const share = Math.min(to, w.to) - Math.max(from, w.from);
+        if (share > over) { over = share; best = w; }
+      }
+      mark.at = best ? best.at : 0;
+    }
+    marks.sort((a, b) => a.at - b.at);
+  }
   for (let i = marks.length - 1; i >= 0; i--) {
-    const at = pasteAt(out, marks[i].at);
+    const at = turn ? marks[i].at : pasteAt(out, marks[i].at);
     out = out.slice(0, at) + '[' + marks[i].name + ']' + out.slice(at);
   }
   return out;
 }
 
-function pastedSong(raw) {
+function pastedSong(raw, flip) {
   const lines = String(raw || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n')
     .replace(/\t/g, '    ').split('\n');
   let title = '', artist = '', k = '', capo = 0;
@@ -415,7 +438,7 @@ function pastedSong(raw) {
     const next = lines[i + 1];
     if (chordLine(line) && !/\|/.test(line) && next && next.trim() &&
         !chordLine(next) && !PASTE_SECTION.test(next) && !/\[[^\]]+\]/.test(next)) {
-      const merged = pasteMerge(line, next);
+      const merged = pasteMerge(line, next, flip);
       if (merged !== null) { push(merged); i++; continue; }
     }
     push(line);
@@ -423,7 +446,8 @@ function pastedSong(raw) {
   const t = body.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return {
     title, artist, k, capo, t,
-    lang: /[֐-׿]/.test(t + title) ? 'he' : 'en',
+    lang: HEB.test(t + title) ? 'he' : 'en',
+    rtl: HEB.test(t),
     chords: (t.match(/\[[^\]]+\]/g) || []).length,
     lines: t.split('\n').filter(l => l.trim()).length
   };
@@ -1177,7 +1201,7 @@ function pasteToggle(open){
   if(open) $('#pText').focus();
 }
 function pasteRead(){
-  const parsed = pastedSong($('#pText').value);
+  const parsed = pastedSong($('#pText').value, $('#pFlip').checked);
   $('#pTitle').placeholder = parsed.title || 'שם השיר';
   $('#pArtist').placeholder = parsed.artist || 'אמן';
   const note = $('#pNote');
@@ -1185,6 +1209,13 @@ function pasteRead(){
   note.textContent = parsed.t
     ? `${parsed.lines} שורות · ${parsed.chords} אקורדים במקומם${parsed.capo ? ' · קאפו ' + parsed.capo : ''}`
     : '';
+  /* The first lines, drawn the way the song page will draw them, so the one
+     thing the text cannot say — which way the sheet was written — is seen. */
+  $('#pFlipRow').hidden = !parsed.rtl;
+  const prev = $('#pPrev');
+  const lines = parsed.t.split('\n').filter(l=>l.trim()).slice(0, 4).join('\n');
+  prev.hidden = !lines;
+  prev.innerHTML = lines ? render(lines, 0, names(parsed.k, 0), new Set()) : '';
   return parsed;
 }
 function pasteAdd(){
@@ -1211,6 +1242,7 @@ function pasteAdd(){
   if(!LS.set('charts', charts)) return;
   localCharts = charts;
   $('#pText').value = ''; $('#pTitle').value = ''; $('#pArtist').value = '';
+  $('#pPrev').hidden = true; $('#pPrev').innerHTML = ''; $('#pFlipRow').hidden = true;
   note.textContent = ''; note.classList.remove('bad');
   pasteToggle(false);
   st.tab='lib'; st.q=''; $('#q').value='';
@@ -1218,9 +1250,10 @@ function pasteAdd(){
   toast(fresh ? 'השיר נוסף עם דף הנגינה' : had ? 'דף הנגינה של השיר עודכן' : 'דף הנגינה נוסף לשיר');
 }
 $('#pasteOpen').addEventListener('click', ()=>pasteToggle($('#pasteBox').hidden));
-$('#pCancel').addEventListener('click', ()=>{ $('#pText').value=''; $('#pNote').textContent=''; pasteToggle(false); });
+$('#pCancel').addEventListener('click', ()=>{ $('#pText').value=''; $('#pNote').textContent=''; pasteRead(); pasteToggle(false); });
 $('#pAdd').addEventListener('click', pasteAdd);
 $('#pText').addEventListener('input', pasteRead);
+$('#pFlip').addEventListener('change', pasteRead);
 
 function parseSongbook(text, fallbackTitle) {
   const entries = [];

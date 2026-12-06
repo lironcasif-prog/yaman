@@ -297,3 +297,22 @@ test('a link, a credit line and the paste\u2019s own blank lines are left out', 
   const out = pastedSong(['https://example.com/song', 'מילים ולחן: מישהו', '', '', 'Am', 'שורה', '', '', 'G', 'שורה שתיים'].join('\n'));
   assert.equal(out.t, '[Am]שורה\n\n[G]שורה שתיים');
 });
+
+test('a Hebrew sheet written in a left-to-right editor is turned around', () => {
+  const pastedSong = loadPaste();
+  /* "אהובתי פתחי את הדלת" drawn from the left edge backwards: the leftmost
+     chord stands over "הדלת", the last word, and the rightmost over the first. */
+  const row = 'Bb   Eb  Bb   Cm';
+  const lyric = 'אהובתי פתחי את הדלת';
+  assert.equal(pastedSong(row + '\n' + lyric, true).t,
+    '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
+  /* Without the turn the same text reads the other way, as it did before. */
+  assert.equal(pastedSong(row + '\n' + lyric).t,
+    '[Bb]אהובת[Eb]י פת[Bb]חי את [Cm]הדלת');
+});
+
+test('turning a sheet around leaves its English lines and its bars alone', () => {
+  const pastedSong = loadPaste();
+  const out = pastedSong(['G       D', 'I wrote this', '', '| Am | G |', 'שורה'].join('\n'), true);
+  assert.equal(out.t, '[G]I wrote [D]this\n\n| Am | G |\nשורה');
+});

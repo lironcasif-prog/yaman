@@ -114,6 +114,10 @@ dialog::backdrop {background:#1e1814a8}.dlg {padding:20px; display:grid; gap:12p
 .pastebox .hint {margin:0}
 #pNote:empty {display:none}
 #pNote.bad {color:var(--accent)}
+.pastebox .flip {display:flex; gap:7px; align-items:center; cursor:pointer}
+.pastebox .flip input {width:auto; flex:none; accent-color:var(--accent)}
+.pastebox .prev {padding:8px 10px; border:1px dashed var(--line); border-radius:6px; background:white; overflow-x:auto; font-size:.9375rem}
+.pastebox .prev .sp {height:6px}
 
 /* ---------- source pages ---------- */
 .metalinks {display:flex; gap:12px}
