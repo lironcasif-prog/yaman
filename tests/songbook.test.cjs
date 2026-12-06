@@ -343,3 +343,34 @@ test('a turned sheet gives each word its own chord, in the order written', () =>
   assert.equal(pastedSong(' Gm    Bb   Cm  Fm\nאהובתי בנמוך בגבוה', true).t,
     '[Fm]אהוב[Cm]תי [Bb]בנמוך [Gm]בגבוה');
 });
+
+/* A chord is sometimes played after the words of the line have stopped. Dragging
+   it there must keep it there, with the line padded out to meet it. */
+function loadLines() {
+  const sandbox = {};
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const start = app.indexOf('function splitLine(');
+  const end = app.indexOf('function fixLine(', start);
+  assert.ok(start > 0 && end > start, 'the line helpers were not found in app.js');
+  vm.runInNewContext(app.slice(start, end), sandbox);
+  return sandbox;
+}
+
+test('a chord set past the last word stays past it', () => {
+  const { joinLine, splitLine } = loadLines();
+  const line = splitLine('[Am]שורה של שיר');
+  line.chords.push({ pos: line.text.length + 5, name: 'G' });
+  const out = joinLine(line);
+  assert.equal(out, '[Am]שורה של שיר     [G]');
+  /* And reading it back gives the same line, so the move can be undone or repeated. */
+  const again = splitLine(out);
+  assert.equal(again.chords[1].pos, again.text.length);
+});
+
+test('a chord cannot run off beyond about half a line', () => {
+  const { joinLine, splitLine } = loadLines();
+  const line = splitLine('קצר');
+  line.chords.push({ pos: 500, name: 'G' });
+  /* Twelve is the smallest runway, so even a three-letter line gets room. */
+  assert.equal(joinLine(line), 'קצר' + ' '.repeat(12) + '[G]');
+});

@@ -546,7 +546,14 @@ function render(text, n, nm, used, fix){
       for(let j=1;j<parts.length;j+=2){
         const c = isChord(parts[j].trim()) ? tp(parts[j].trim(),n,nm) : parts[j];
         if(isChord(c)) used.add(c);   /* a bar line has no diagram to show */
-        h += `<span class="cp"><b class="ch">${esc(c)}</b><span>${esc(parts[j+1]||' ')}</span></span>`;
+        /* The chord and the word it is sung on are one piece. A line too long
+           for the screen breaks between words, never between a chord and its
+           own word and never inside a word, so nothing is ever left hanging
+           under an empty space. */
+        const seg = parts[j+1] || ' ', cut = /^(\s*\S+)([\s\S]*)$/.exec(seg);
+        const own = cut ? cut[1] : seg, rest = cut ? cut[2] : '';
+        h += `<span class="cp one"><b class="ch">${esc(c)}</b><span>${esc(own)}</span></span>`;
+        if(rest) h += `<span class="cp"><b class="ch"></b><span>${esc(rest)}</span></span>`;
       }
       out.push(`<div class="ly">${h}</div>`); continue;
     }
@@ -584,8 +591,16 @@ function splitLine(line){
   while((m = re.exec(line))){ text += line.slice(last, m.index); chords.push({pos:text.length, name:m[1]}); last = re.lastIndex; }
   return {text: text + line.slice(last), chords};
 }
+/* How far past the last word a chord may be set: about half a line, because
+   a line often ends on a bar or two played after the words stop. */
+const runway = text => Math.min(80, Math.max(12, Math.round(text.replace(/\s+$/,'').length / 2)));
 function joinLine(ln){
   ln.chords = ln.chords.map((c,i)=>({c,i})).sort((a,b)=>a.c.pos-b.c.pos || a.i-b.i).map(x=>x.c);
+  /* A chord dragged past the end of the words is kept there: the line is padded
+     out to it rather than the chord being pulled back onto the last word. */
+  const bare = ln.text.replace(/\s+$/, ''), cap = bare.length + runway(ln.text);
+  const far = Math.min(cap, ln.chords.reduce((m,c)=>Math.max(m, c.pos), 0));
+  if(far > ln.text.length) ln.text += ' '.repeat(far - ln.text.length);
   let out = '', at = 0;
   for(const c of ln.chords){ c.pos = Math.max(0, Math.min(ln.text.length, c.pos)); out += ln.text.slice(at, c.pos) + '[' + c.name + ']'; at = c.pos; }
   return out + ln.text.slice(at);
@@ -599,6 +614,9 @@ function fixLine(li, line, used){
     if(isChord(c.name.trim())) used.add(c.name.trim());
     h += `<span class="cp"><b class="ch${fixSel && fixSel.li===li && fixSel.ci===j ? ' sel' : ''}" data-ci="${j}">${esc(c.name)}</b><span class="tx" data-off="${c.pos}"${seg?'':' data-e="1"'}>${esc(seg || ' ')}</span></span>`;
   });
+  /* Empty room after the words, so a chord with no word under it can be put
+     where it is actually played instead of being stuck to the last word. */
+  h += `<span class="cp"><b class="ch"></b><span class="tx tail" data-off="${text.length}">${' '.repeat(runway(text))}</span></span>`;
   return `<div class="ly fixln" data-li="${li}">${h}</div>`;
 }
 /* The chord row and the row under it written as one, every mark kept, so the

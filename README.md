@@ -12,7 +12,9 @@ is required.
 - Imported and edited charts and setlists stay in storage for this browser and
   URL origin. They do not sync or ship with this repository.
 - **תיקון אקורדים** on a song lets you drag a chord along its line, move it with the
-  arrow keys, rename, add or delete it, or mirror a whole line. Every change is saved
+  arrow keys, rename, add or delete it, or mirror a whole line. Each line carries
+  empty room after its last word — about half a line — so a chord played once the
+  words have stopped can be left where it is actually played. Every change is saved
   in this browser as a personal version; **ייצוא תיקונים** downloads the corrected
   charts as one ChordPro file.
 - In that mode, **+ קטע אינסטרומנטלי** adds a named part (solo, intro, bridge, outro)

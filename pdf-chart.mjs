@@ -41,6 +41,19 @@ function bodyHeight(rows) {
   return [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
 }
 
+/* How far apart two lines of the sheet sit. The glyph height does not say it —
+   a sheet may set 28pt type on a 24pt line — and the one thing that marks the
+   break between a verse and a chorus is a gap wider than this step. */
+function lineStep(pages) {
+  const tally = new Map();
+  for (const rows of pages)
+    for (let i = 1; i < rows.length; i++) {
+      const d = Math.round(rows[i - 1].y - rows[i].y);
+      if (d > 0) tally.set(d, (tally.get(d) || 0) + 1);
+    }
+  return [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
+}
+
 const rowText = r => r.items.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim();
 
 /* ---------- words ---------- */
@@ -222,12 +235,16 @@ async function chartOf(getDocument, bytes, name = {}) {
   await task.destroy();
 
   const body = bodyHeight(pages.flat());
+  const step = lineStep(pages) || body;
   /* The line at the top of page after page is the running header, not a lyric.
      It is keyed without spaces because the same header breaks into different
      pieces on different pages. */
   const key = r => rowText(r).replace(/\s+/g, '');
   const tops = new Map();
-  for (const rows of pages) for (const r of rows.slice(0, 2)) tops.set(key(r), (tops.get(key(r)) || 0) + 1);
+  /* Only a row of words can be the running header. A chord row at the top of
+     one page often repeats at the top of another — the same four chords open two
+     verses — and dropping it would take the chords off those lines. */
+  for (const rows of pages) for (const r of rows.slice(0, 2)) if (!isChordRow(r)) tops.set(key(r), (tops.get(key(r)) || 0) + 1);
   const header = new Set([...tops.entries()].filter(([, n]) => n >= 2 && pages.length > 1).map(([t]) => t));
   /* And on a one-page sheet, or a header that changes, it still says what it is. */
   const TITLED = /מילים\s*ו(?:לחן|אקורדים)|לחן\s*:|מילים\s*:|עיבוד\s*:/;
@@ -272,14 +289,18 @@ async function chartOf(getDocument, bytes, name = {}) {
     for (let i = 0; i < keep.length; i++) {
       const row = keep[i], next = keep[i + 1];
       const gap = next ? row.y - next.y : 0;
+      const close = gap < step * 1.6;
       if (isChordRow(row)) {
-        const inline = next && !isChordRow(next) && gap < body * 1.7 ? pairLine(row, next) : null;
+        const inline = next && !isChordRow(next) && close ? pairLine(row, next) : null;
         if (inline !== null) { out.push(inline); i++; }
-        else if (next && !isChordRow(next) && gap < body * 1.7) { out.push(chordOnly(row, rtl), plainLine(next)); i++; }
+        else if (next && !isChordRow(next) && close) { out.push(chordOnly(row, rtl), plainLine(next)); i++; }
         else out.push(chordOnly(row, rtl));
       } else out.push(plainLine(row));
-      const after = keep[i + 1];
-      if (after && row.y - after.y > body * 1.9) out.push('');
+      /* The gap is measured from the last row this line actually used: a chord
+         row and the lyric under it are one line of the chart but two on the
+         page, and measuring from the chord row would hide every break. */
+      const last = keep[i], after = keep[i + 1];
+      if (after && last.y - after.y > step * 1.55) out.push('');
     }
   }
   /* A capo written on the page is a field of the chart, not a line of it. */
