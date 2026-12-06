@@ -330,3 +330,16 @@ test('the direction is read off the chords\u2019 own columns', () => {
   assert.equal(pastedSong('Cm     Bb   Eb Bb\n' + lyric, false).t,
     '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
 });
+
+test('a turned sheet gives each word its own chord, in the order written', () => {
+  const pastedSong = loadPaste();
+  /* Four chords and four words: the line keeps its order and nothing piles up. */
+  assert.equal(pastedSong(' Bb     Eb   Bb  Cm\nאהובתי פתחי את הדלת', true).t,
+    '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
+  /* Five and five, where reading by column alone would crowd two onto one word. */
+  assert.equal(pastedSong('Cm Bb      Ab  Bb   Ab\nספר פתוח את לי חידה', true).t,
+    '[Ab]ספר [Bb]פתוח [Ab]את [Bb]לי [Cm]חידה');
+  /* More chords than words: the word is sung across the change. */
+  assert.equal(pastedSong(' Gm    Bb   Cm  Fm\nאהובתי בנמוך בגבוה', true).t,
+    '[Fm]אהוב[Cm]תי [Bb]בנמוך [Gm]בגבוה');
+});

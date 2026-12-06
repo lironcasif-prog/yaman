@@ -375,18 +375,48 @@ function pasteMerge(chordRow, lyric, flip) {
   const turn = flip && HEB.test(out);
   if (turn) {
     /* The chord stands over a column counted from the left, and the Hebrew word
-       under it is the one whose own columns, counted from the right, meet it. */
+       under it is the one whose own columns, counted from the right, meet it.
+       The chords keep their order, and while there are words to go round no two
+       of them crowd onto one word — the closest reading that leaves the line in
+       the order it was written. */
     const L = out.length;
     const words = [...out.matchAll(/\S+/g)]
-      .map(m => ({ at: m.index, from: L - m.index - m[0].length, to: L - m.index }));
-    for (const mark of marks) {
-      const from = mark.at, to = mark.at + mark.name.length;
-      let best = words[0], over = -Infinity;
-      for (const w of words) {
-        const share = Math.min(to, w.to) - Math.max(from, w.from);
-        if (share > over) { over = share; best = w; }
+      .map(m => ({ at: m.index, len: m[0].length, from: L - m.index - m[0].length }))
+      .sort((a, b) => a.from - b.from);
+    const gap = (i, j) => Math.abs(marks[i].at - words[j].from);
+    if (words.length >= marks.length) {
+      /* cost[i][j]: the chords up to i placed in order, the last of them on word j */
+      const cost = [], back = [];
+      for (let i = 0; i < marks.length; i++) {
+        cost.push([]); back.push([]);
+        let bestSoFar = Infinity, bestAt = -1;
+        for (let j = 0; j < words.length; j++) {
+          if (i === 0) { cost[i][j] = gap(i, j); back[i][j] = -1; continue; }
+          if (cost[i - 1][j - 1] !== undefined && cost[i - 1][j - 1] < bestSoFar) {
+            bestSoFar = cost[i - 1][j - 1]; bestAt = j - 1;
+          }
+          if (bestAt < 0) continue;
+          cost[i][j] = bestSoFar + gap(i, j); back[i][j] = bestAt;
+        }
       }
-      mark.at = best ? best.at : 0;
+      const last = marks.length - 1;
+      let pick = -1;
+      for (let j = 0; j < words.length; j++)
+        if (cost[last][j] !== undefined && (pick < 0 || cost[last][j] < cost[last][pick])) pick = j;
+      for (let i = last; i >= 0; i--) { marks[i].at = words[pick].at; pick = back[i][pick]; }
+    } else {
+      /* More chords than words: a word is sung across a change. The first chord
+         on a word opens it, and the next one stands where its own column falls
+         inside it, counted from the letter the word begins with. */
+      const taken = new Set();
+      for (const mark of [...marks].sort((a, b) => b.at - a.at)) {
+        let best = words[0];
+        for (const w of words) if (Math.abs(mark.at - w.from) < Math.abs(mark.at - best.from)) best = w;
+        if (!best) { mark.at = 0; continue; }
+        if (!taken.has(best)) { taken.add(best); mark.at = best.at; continue; }
+        const into = best.from + best.len - mark.at - mark.name.length;
+        mark.at = best.at + Math.max(1, Math.min(best.len - 1, into));
+      }
     }
     marks.sort((a, b) => a.at - b.at);
   }
