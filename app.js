@@ -544,7 +544,8 @@ function render(text, n, nm, used, fix){
       if(fix){ out.push(fixLine(i, line, used)); continue; }
       const parts = line.split(/\[([^\]]+)\]/); let h = parts[0] ? `<span class="cp"><b class="ch"></b><span>${esc(parts[0])}</span></span>` : '';
       for(let j=1;j<parts.length;j+=2){
-        const c = isChord(parts[j].trim()) ? tp(parts[j].trim(),n,nm) : parts[j]; used.add(c);
+        const c = isChord(parts[j].trim()) ? tp(parts[j].trim(),n,nm) : parts[j];
+        if(isChord(c)) used.add(c);   /* a bar line has no diagram to show */
         h += `<span class="cp"><b class="ch">${esc(c)}</b><span>${esc(parts[j+1]||' ')}</span></span>`;
       }
       out.push(`<div class="ly">${h}</div>`); continue;
@@ -552,7 +553,14 @@ function render(text, n, nm, used, fix){
     if(chordLine(line)){
       const nx = L[i+1];
       if(nx && nx.trim() && section(nx)===null && !chordLine(nx) && !/\[[^\]]+\]/.test(nx)){
-        out.push(`<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line,n,nm,used)}</div><div class="ly">${esc(nx)}</div></div></div>`); i++;
+        const pair = `<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line,n,nm,used)}</div><div class="ly">${esc(nx)}</div></div></div>`;
+        /* A chord standing on its own row cannot be taken hold of. Fixing it
+           starts by bringing the row down onto the words it is written over. */
+        const real = line.trim().split(/\s+/).some(t=>isChord(t.replace(/^[|(:]+|[|):]+$/g, '')));
+        out.push(fix && real
+          ? `<div class="barsrow">${pair}<button type="button" class="baredit" data-pair="${i}" title="חיבור האקורדים אל המילים" aria-label="חיבור האקורדים אל המילים">✎</button></div>`
+          : pair);
+        i++;
       } else {
         const row = line.includes('|') ? barsHtml(line,n,nm,used) : `<div class="cl" dir="ltr">${chordSpans(line,n,nm,used)}</div>`;
         /* Outside the fixing mode the row is only read, so the way into the
@@ -592,6 +600,24 @@ function fixLine(li, line, used){
     h += `<span class="cp"><b class="ch${fixSel && fixSel.li===li && fixSel.ci===j ? ' sel' : ''}" data-ci="${j}">${esc(c.name)}</b><span class="tx" data-off="${c.pos}"${seg?'':' data-e="1"'}>${esc(seg || ' ')}</span></span>`;
   });
   return `<div class="ly fixln" data-li="${li}">${h}</div>`;
+}
+/* The chord row and the row under it written as one, every mark kept, so the
+   chords can be taken hold of, moved and replaced like any other. */
+function pairDown(li){
+  fixText(L=>{
+    const row = L[li], lyric = (L[li+1] || '').replace(/\s+$/, '');
+    if(row == null || !lyric) return false;
+    const marks = [...row.matchAll(/\S+/g)];
+    if(!marks.length) return false;
+    let out = lyric;
+    for(let i = marks.length - 1; i >= 0; i--){
+      const at = pasteAt(out, marks[i].index);
+      out = out.slice(0, at) + '[' + marks[i][0] + ']' + out.slice(at);
+    }
+    L.splice(li, 2, out);
+  });
+  fixSel = null; drawSheet(true);
+  toast('האקורדים ירדו אל המילים — אפשר לגרור כל אחד למקומו');
 }
 function fixApply(li, fn){
   let ln, keep;
@@ -637,16 +663,22 @@ function fixFlip(){
     return null;
   });
 }
+/* Beside the chords, the marks a chord sheet is written with: a bar line, and
+   a stroke for one more bar of the chord before it. */
+const MARKS = ['|', '/', '||', '%'];
+const isMark = v => MARKS.includes(v) || /^:?\|\|?:?$/.test(v) || /^\/+$/.test(v);
 function askChord(title, value, cb){
   chPending = cb; $('#chTitle').textContent = title; $('#chName').value = value;
   const c = chartOf(st.cur), found = (c && c.t.match(/\[([^\]]+)\]/g)) || [];
-  const quick = [...new Set(found.map(x=>x.slice(1,-1).trim()).filter(isChord))].slice(0, 16);
-  $('#chQuick').innerHTML = quick.map(n=>`<button type="button" class="chip" data-q="${esc(n)}" dir="ltr">${esc(n)}</button>`).join('');
+  const quick = [...new Set(found.map(x=>x.slice(1,-1).trim()).filter(isChord))].slice(0, 14);
+  $('#chQuick').innerHTML = ['|', '/'].concat(quick)
+    .map(n=>`<button type="button" class="chip" data-q="${esc(n)}" dir="ltr">${esc(n)}</button>`).join('');
   $('#chDlg').showModal(); $('#chName').select();
 }
 function submitChord(){
-  let v = $('#chName').value.trim().replace(/[\[\]]/g,''); if(v) v = v[0].toUpperCase() + v.slice(1);
-  if(!isChord(v)) return toast('זה לא נראה כמו אקורד. למשל Am, G7 או F#m');
+  let v = $('#chName').value.trim().replace(/[\[\]]/g,'');
+  if(v && !isMark(v)) v = v[0].toUpperCase() + v.slice(1);
+  if(!isChord(v) && !isMark(v)) return toast('זה לא נראה כמו אקורד. למשל Am, G7, F#m, או הסימנים | ו־/');
   const cb = chPending; chPending = null; $('#chDlg').close(); if(cb) cb(v);
 }
 function caretOffset(x, y){
@@ -1262,7 +1294,7 @@ $('#inForm').addEventListener('submit', saveInstr);
 $('#sheet').addEventListener('keydown', e=>{ const r = st.fix && e.key==='Enter' && e.target.closest('.instr'); if(r){ e.preventDefault(); openInstr({edit:+r.dataset.instr}); } });
 $('#sheet').addEventListener('click', e=>{
   const be = e.target.closest('.baredit');
-  if(be) return openInstr({edit:+be.dataset.bars});
+  if(be) return be.dataset.pair != null ? pairDown(+be.dataset.pair) : openInstr({edit:+be.dataset.bars});
   if(!st.fix || e.target.closest('button,a,summary')) return;
   if(fixDragged){ fixDragged = false; return; }
   const ir = e.target.closest('.instr'); if(ir) return openInstr({edit:+ir.dataset.instr});
