@@ -1308,6 +1308,12 @@ function pasteAdd(){
   const named = all().filter(s=>norm(s.title) === norm(title));
   const matches = artist ? named.filter(s=>kin(s.artist, artist)) : named;
   let id = matches.length === 1 ? matches[0].id : null;
+  /* The same song pasted twice before is still that song: the newest of the
+     copies gets the page, so pasting again never leaves a third behind. */
+  if(!id && matches.length > 1){
+    const mine = matches.filter(s=>added.some(a=>a.id === s.id));
+    if(mine.length) id = mine.sort((a,b)=>(b.at||0) - (a.at||0))[0].id;
+  }
   const fresh = !id;
   if(!id){
     const song = {id:'u-'+crypto.randomUUID(), title, artist, lang:parsed.lang, plays:1, at:Date.now(), by:null};
