@@ -77,8 +77,18 @@ no audio is in this repository.
 ## From a PDF to a real chord chart
 
 A page kept as a picture cannot transpose or show a diagram. When the PDF holds
-real text — most chord sheets do, scans do not — `tools/pdf-to-charts.mjs` reads
-it out and rebuilds it as a chart like every other song in `charts.js`:
+real text — most chord sheets do, scans do not — the words and the chords can be
+read out of it and rebuilt as a chart like every other song.
+
+**In the site**, the PDF line inside **הדבקת שיר** does it for one song: pick the
+file and the chart appears in the box, with the song's name and artist taken from
+the file name, ready to look over and add. The reading happens in the browser
+(`pdf-chart.mjs` — the very code the tool below runs — with the vendored pdf.js),
+so nothing is uploaded. A scanned PDF has no text to read; the box says so, and
+that one belongs in **דפי מקור** as a picture.
+
+**For a whole folder at once**, `tools/pdf-to-charts.mjs` does the same reading
+and can write the results into `charts.js`:
 
 ```
 node tools/pdf-to-charts.mjs --in <folder> [--only "part of a name"] [--print]

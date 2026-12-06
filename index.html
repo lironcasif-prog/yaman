@@ -25,6 +25,7 @@
     <div class="meta"><span id="count"></span><span class="metalinks"><button id="pasteOpen" aria-expanded="false" aria-controls="pasteBox">הדבקת שיר</button><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור (PDF)</button></span></div>
     <div class="pastebox" id="pasteBox" hidden>
       <label>הדביקו כאן את השיר<textarea id="pText" spellcheck="false" maxlength="60000" placeholder="שם השיר - האמן&#10;&#10;Am          G&#10;שורה ראשונה של השיר"></textarea></label>
+      <label class="pick">או בחרו קובץ PDF של השיר — המילים והאקורדים ייקראו ממנו<input id="pPdf" type="file" accept=".pdf,application/pdf"></label>
       <div class="r">
         <label>שם השיר<input id="pTitle" autocomplete="off" maxlength="120"></label>
         <label>אמן<input id="pArtist" autocomplete="off" maxlength="120"></label>

@@ -1492,6 +1492,43 @@ $('#pCancel').addEventListener('click', ()=>{ $('#pText').value=''; $('#pNote').
 $('#pAdd').addEventListener('click', pasteAdd);
 $('#pText').addEventListener('input', pasteRead);
 $('#pFlip').addEventListener('change', ()=>{ pasteChose = true; pasteRead(); });
+/* A PDF picked here is read, not pictured: the words and the chords come out of
+   the page itself and become a chart like any other song's, in the box above,
+   so the preview, the direction and 'הוספה לאתר' finish the job as always. */
+async function pasteFromPdf(file){
+  const note = $('#pNote');
+  note.classList.remove('bad');
+  note.textContent = 'קורא את ' + file.name + '…';
+  try{
+    const [{getDocument}, chart, names] = await Promise.all([
+      pdfRenderer(), import('./pdf-chart.mjs'), import('./source-names.mjs')]);
+    const stem = file.name.replace(/\.[^.]+$/, '');
+    let {title, artist} = names.parseName(stem);
+    if(!artist){
+      const library = all().map(s=>({...s, kTitle:names.normKey(s.title), kArtist:names.normKey(s.artist||'')}));
+      const split = names.splitByKnownArtist(title, library);
+      if(split) ({title, artist} = split);
+    }
+    const made = await chart.chartOf(getDocument, await file.arrayBuffer(), {title, artist});
+    if(!made.text.trim()){
+      note.textContent = 'לא נמצא טקסט ב‑PDF הזה — נראה שהוא סרוק כתמונה. אפשר להדביק את השיר כטקסט, או לשמור אותו בדפי המקור.';
+      note.classList.add('bad'); return;
+    }
+    $('#pText').value = (made.capo ? 'קאפו ' + made.capo + '\n' : '') + made.text;
+    if(title) $('#pTitle').value = title;
+    if(artist) $('#pArtist').value = artist;
+    /* The reader already turned the page the right way round, so the direction
+       is settled and the checkbox is not to guess at it. */
+    pasteChose = true; $('#pFlip').checked = false;
+    pasteRead();
+  }catch(e){
+    console.error('pdf chart', e);
+    note.textContent = 'לא הצלחתי לקרוא את ה‑PDF.';
+    note.classList.add('bad');
+  }
+}
+$('#pPdf').addEventListener('change', e=>{ const f = e.target.files[0]; e.target.value = ''; if(f) pasteFromPdf(f); });
+
 
 function parseSongbook(text, fallbackTitle) {
   const entries = [];
