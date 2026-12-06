@@ -22,7 +22,7 @@
       <input id="q" type="search" aria-label="חיפוש שיר או אמן" placeholder="חיפוש שיר או אמן…" autocomplete="off">
       <div class="chips" id="chips"></div>
     </div>
-    <div class="meta"><span id="count"></span><span class="metalinks"><button id="pasteOpen" aria-expanded="false" aria-controls="pasteBox">הדבקת שיר</button><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור</button></span></div>
+    <div class="meta"><span id="count"></span><span class="metalinks"><button id="pasteOpen" aria-expanded="false" aria-controls="pasteBox">הדבקת שיר</button><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור (PDF)</button></span></div>
     <div class="pastebox" id="pasteBox" hidden>
       <label>הדביקו כאן את השיר<textarea id="pText" spellcheck="false" maxlength="60000" placeholder="שם השיר - האמן&#10;&#10;Am          G&#10;שורה ראשונה של השיר"></textarea></label>
       <div class="r">
@@ -108,7 +108,7 @@
 <dialog id="srcDlg"><div class="dlg"><h2>דפי מקור</h2>
 <p>בחרו קובצי <b>PDF</b> מהמחשב או מהטלפון — דף לכל שיר, ושם הקובץ הוא שם השיר, למשל <bdi>ימי בנימינה - אהוד בנאי.pdf</bdi>. העמודים נשמרים רק בדפדפן הזה ומוצגים ליד דף האקורדים, כמו שהם, עם האקורדים במקומם מעל המילים.</p>
 <p class="hint">שום דבר לא נשלח לרשת — ההמרה נעשית כאן בדפדפן. PDF חדש נוסף לדפי המקור שכבר נשמרו, ולא נוגע בדפי האקורדים, בעריכות או בסטליסט. אפשר גם לבחור חבילה מוכנה (קובצי JSON), ואז היא מחליפה את דפי המקור הקודמים.</p>
-<label>בחירת קבצים<input id="srcFiles" type="file" accept=".pdf,application/pdf,.json,application/json" multiple></label>
+<label class="pick">בחירת קובצי PDF מהמחשב<input id="srcFiles" type="file" accept=".pdf,application/pdf,.json,application/json" multiple></label>
 <p id="srcResult" role="status"></p>
 <div class="r" style="justify-content:flex-end;flex:none"><button id="srcClear" class="btn" hidden>מחיקת דפי המקור מהדפדפן</button><button id="srcDone" class="btn">סגירה</button></div></div></dialog>
 <div class="toast" role="status" id="toast"></div>
