@@ -331,6 +331,104 @@ function chordLine(line){
   }
   return n>0;
 }
+/* ---------- a song pasted in the way chord sheets are written ---------- */
+/* Nearly every chord sheet is a line of chords and under it the line it is sung
+   over. Here the two become one, with [Am] standing where the chord stood, so
+   the song transposes and shows its diagrams like every other song.
+
+   The column is read as it is written. A Hebrew sheet puts the first letter of
+   the line at the right of the screen and so does the chord over it, and both
+   lines are stored from that same first letter — so one offset is the right
+   place in either direction, with nothing to reverse. */
+const PASTE_JUNK = /^\s*(?:https?:\/\/|www\.)|tab4u|ultimate[- ]guitar|כל הזכויות|all rights reserved/i;
+const PASTE_CREDIT = /^\s*(?:מילים(?:\s*ו(?:לחן|אקורדים))?|לחן|עיבוד|ביצוע|words|music|lyrics)\s*[:：]/i;
+const PASTE_CAPO = /^\s*(?:capo|קאפו)\s*[:：]?\s*(\d{1,2})\s*$/i;
+const PASTE_KEY = /^\s*(?:key|סולם)\s*[:：]\s*([A-G](?:#|b)?m?)\s*$/i;
+/* "פזמון:", "[Verse 2]", "בית" — a short line that names a part of the song. */
+const PASTE_SECTION = /^\s*(?:\[\s*([^\]]{1,28})\s*\]|([^\s:][^:]{0,26})\s*[:：])\s*$/;
+const PASTE_PART = /^(?:פזמון|בית|מעבר|גשר|סיום|פתיחה|סולו|אינטרו|מבוא|קטע|chorus|verse|bridge|intro|outro|solo|pre[- ]chorus|interlude)(?![\w֐-׿])/i;
+
+/* Where a chord drawn over this column belongs: on the word under it, and when
+   it stands over a space, on the word that follows — the one it is sung into. */
+function pasteAt(text, column) {
+  if (column >= text.length) return text.length;
+  let i = column;
+  while (i < text.length && /\s/.test(text[i])) i++;
+  return i;
+}
+
+/* One chord line and the line under it, written as one. A bar line or an "x2"
+   belongs to a row of bars, not over a word, so it is left out here. */
+function pasteMerge(chordRow, lyric) {
+  const marks = [];
+  for (const m of chordRow.matchAll(/\S+/g)) {
+    const name = m[0].replace(/^[|(:]+|[|):]+$/g, '');
+    if (name && !FILL.test(name) && isChord(name)) marks.push({ at: m.index, name });
+  }
+  if (!marks.length) return null;
+  let out = lyric.replace(/\s+$/, '');
+  for (let i = marks.length - 1; i >= 0; i--) {
+    const at = pasteAt(out, marks[i].at);
+    out = out.slice(0, at) + '[' + marks[i].name + ']' + out.slice(at);
+  }
+  return out;
+}
+
+function pastedSong(raw) {
+  const lines = String(raw || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '    ').split('\n');
+  let title = '', artist = '', k = '', capo = 0;
+  const body = [];
+  /* Blank lines are the song's own spacing, but two in a row are the paste's. */
+  const push = line => {
+    if (!line.trim() && (!body.length || !body[body.length - 1].trim())) return;
+    body.push(line);
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].replace(/\s+$/, '');
+    const tag = line.match(/^\s*\{(title|t|artist|subtitle|key|capo)\s*:?\s*([^}]*)\}\s*$/i);
+    if (tag) {
+      const name = tag[1].toLowerCase(), value = tag[2].trim();
+      if (name === 'title' || name === 't') title = value;
+      else if (name === 'key') k = value;
+      else if (name === 'capo') capo = Math.min(11, Math.max(0, parseInt(value, 10) || 0));
+      else artist = value;
+      continue;
+    }
+    let m = line.match(PASTE_CAPO);
+    if (m) { capo = Math.min(11, Math.max(0, +m[1])); continue; }
+    m = line.match(PASTE_KEY);
+    if (m) { k = m[1]; continue; }
+    if (PASTE_JUNK.test(line) || PASTE_CREDIT.test(line)) continue;
+    m = line.match(PASTE_SECTION);
+    const part = m && !chordLine(line) &&
+      (PASTE_PART.test((m[1] || m[2]).trim()) || (m[1] && !isChord(m[1].trim())));
+    if (part) { push(''); push('# ' + (m[1] || m[2]).trim()); continue; }
+    /* The first thing written, before any chord, is the song's own name. */
+    if (!title && !body.some(l => l.trim()) && line.trim() && line.trim().length <= 70 &&
+        !chordLine(line) && !/\[[^\]]+\]/.test(line)) {
+      const parts = line.trim().split(/\s+[-–—]\s+/);
+      title = parts[0].trim();
+      if (parts.length > 1) artist = parts.slice(1).join(' - ').trim();
+      continue;
+    }
+    const next = lines[i + 1];
+    if (chordLine(line) && !/\|/.test(line) && next && next.trim() &&
+        !chordLine(next) && !PASTE_SECTION.test(next) && !/\[[^\]]+\]/.test(next)) {
+      const merged = pasteMerge(line, next);
+      if (merged !== null) { push(merged); i++; continue; }
+    }
+    push(line);
+  }
+  const t = body.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return {
+    title, artist, k, capo, t,
+    lang: /[֐-׿]/.test(t + title) ? 'he' : 'en',
+    chords: (t.match(/\[[^\]]+\]/g) || []).length,
+    lines: t.split('\n').filter(l => l.trim()).length
+  };
+}
+
 function chordSpans(line, n, nm, used){
   return line.split(/([^\s|()]+)/).map((p,i)=>{
     if(i%2===0) return esc(p);
@@ -1070,6 +1168,59 @@ $('#nsForm').addEventListener('submit', async e=>{
   st.tab='lib'; st.q=''; st.f='all'; $('#q').value=''; openSong(s.id); openEditor();
 });
 window.addEventListener('hashchange', ()=>{ const m=location.hash.match(/^#song-([A-Za-z0-9_-]+)$/); if(m && m[1]!==st.cur) openSong(m[1]); });
+
+/* ---------- the paste box in the library ---------- */
+function pasteToggle(open){
+  const box = $('#pasteBox');
+  box.hidden = !open;
+  $('#pasteOpen').setAttribute('aria-expanded', String(open));
+  if(open) $('#pText').focus();
+}
+function pasteRead(){
+  const parsed = pastedSong($('#pText').value);
+  $('#pTitle').placeholder = parsed.title || 'שם השיר';
+  $('#pArtist').placeholder = parsed.artist || 'אמן';
+  const note = $('#pNote');
+  note.classList.remove('bad');
+  note.textContent = parsed.t
+    ? `${parsed.lines} שורות · ${parsed.chords} אקורדים במקומם${parsed.capo ? ' · קאפו ' + parsed.capo : ''}`
+    : '';
+  return parsed;
+}
+function pasteAdd(){
+  const parsed = pasteRead();
+  const note = $('#pNote');
+  const say = m => { note.textContent = m; note.classList.add('bad'); };
+  const title = ($('#pTitle').value.trim() || parsed.title).slice(0,120);
+  const artist = ($('#pArtist').value.trim() || parsed.artist).slice(0,120);
+  if(!parsed.t) return say('אין כאן עדיין שיר להדביק.');
+  if(!title) return say('צריך שם לשיר.');
+  /* A song already in the library gets the page; only a new name becomes a new song. */
+  const named = all().filter(s=>norm(s.title) === norm(title));
+  const matches = artist ? named.filter(s=>norm(s.artist) === norm(artist)) : named;
+  let id = matches.length === 1 ? matches[0].id : null;
+  const fresh = !id;
+  if(!id){
+    const song = {id:'u-'+crypto.randomUUID(), title, artist, lang:parsed.lang, plays:1, at:Date.now(), by:null};
+    const songs = [song, ...added];
+    if(!LS.set('songs', songs)) return;
+    added = songs; id = song.id;
+  }
+  const had = !!(localCharts[id] && localCharts[id].t);
+  const charts = {...localCharts, [id]:{t:parsed.t.slice(0,60000), k:parsed.k, capo:parsed.capo, at:Date.now(), by:null}};
+  if(!LS.set('charts', charts)) return;
+  localCharts = charts;
+  $('#pText').value = ''; $('#pTitle').value = ''; $('#pArtist').value = '';
+  note.textContent = ''; note.classList.remove('bad');
+  pasteToggle(false);
+  st.tab='lib'; st.q=''; $('#q').value='';
+  openSong(id);
+  toast(fresh ? 'השיר נוסף עם דף הנגינה' : had ? 'דף הנגינה של השיר עודכן' : 'דף הנגינה נוסף לשיר');
+}
+$('#pasteOpen').addEventListener('click', ()=>pasteToggle($('#pasteBox').hidden));
+$('#pCancel').addEventListener('click', ()=>{ $('#pText').value=''; $('#pNote').textContent=''; pasteToggle(false); });
+$('#pAdd').addEventListener('click', pasteAdd);
+$('#pText').addEventListener('input', pasteRead);
 
 function parseSongbook(text, fallbackTitle) {
   const entries = [];

@@ -235,3 +235,65 @@ test('the published index file parses and lists only audio with Drive ids', () =
   const J = loadJams();
   assert.equal(J.fromIndex(data).length, data.files.length);
 });
+
+/* ---------- pasting a song in the way chord sheets are written ---------- */
+function loadPaste() {
+  const app = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+  const cre = app.indexOf('const CRE=');
+  const creEnd = app.indexOf('\n', app.indexOf('const isChord', cre));
+  const fill = app.indexOf('const FILL =');
+  const end = app.indexOf('function chordSpans(');
+  assert.ok(cre >= 0 && fill > cre && end > fill);
+  const sandbox = {};
+  vm.runInNewContext(app.slice(cre, creEnd) + '\n' + app.slice(fill, end), sandbox);
+  return sandbox.pastedSong;
+}
+
+test('a Hebrew sheet keeps every chord over the word it was written above', () => {
+  const pastedSong = loadPaste();
+  const out = pastedSong([
+    'שיר לדוגמה - הלהקה',
+    '',
+    'Am        G',
+    'שלום לכולם ערב טוב',
+  ].join('\n'));
+  assert.equal(out.title, 'שיר לדוגמה');
+  assert.equal(out.artist, 'הלהקה');
+  assert.equal(out.lang, 'he');
+  assert.equal(out.t, '[Am]שלום לכולם [G]ערב טוב');
+});
+
+test('an English sheet reads the same way, and a chord lands inside a word', () => {
+  const pastedSong = loadPaste();
+  const out = pastedSong('C       G7\nHello there my friend');
+  assert.equal(out.lang, 'en');
+  assert.equal(out.t, '[C]Hello th[G7]ere my friend');
+});
+
+test('a chord written over a space belongs to the word after it', () => {
+  const pastedSong = loadPaste();
+  /* The D stands over the space between the words, and is sung on the second. */
+  assert.equal(pastedSong('   D\nאחת שתיים').t, 'אחת [D]שתיים');
+  /* Over a letter it stays on that letter, which is how a sheet marks a syllable. */
+  assert.equal(pastedSong('     D\nאחת שתיים').t, 'אחת ש[D]תיים');
+});
+
+test('a capo, a key and a part of the song are read out of the text', () => {
+  const pastedSong = loadPaste();
+  const out = pastedSong(['קאפו 2', 'סולם: Am', 'פזמון:', 'Am', 'שורה'].join('\n'));
+  assert.equal(out.capo, 2);
+  assert.equal(out.k, 'Am');
+  assert.equal(out.t, '# פזמון\n[Am]שורה');
+});
+
+test('a row of bars stays a row of bars, and ChordPro passes through', () => {
+  const pastedSong = loadPaste();
+  assert.equal(pastedSong('| Am | G |\nשורה').t, '| Am | G |\nשורה');
+  assert.equal(pastedSong('[Am]כבר [G]מסודר').t, '[Am]כבר [G]מסודר');
+});
+
+test('a link, a credit line and the paste\u2019s own blank lines are left out', () => {
+  const pastedSong = loadPaste();
+  const out = pastedSong(['https://example.com/song', 'מילים ולחן: מישהו', '', '', 'Am', 'שורה', '', '', 'G', 'שורה שתיים'].join('\n'));
+  assert.equal(out.t, '[Am]שורה\n\n[G]שורה שתיים');
+});

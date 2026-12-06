@@ -22,7 +22,20 @@
       <input id="q" type="search" aria-label="חיפוש שיר או אמן" placeholder="חיפוש שיר או אמן…" autocomplete="off">
       <div class="chips" id="chips"></div>
     </div>
-    <div class="meta"><span id="count"></span><span class="metalinks"><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור</button></span></div>
+    <div class="meta"><span id="count"></span><span class="metalinks"><button id="pasteOpen" aria-expanded="false" aria-controls="pasteBox">הדבקת שיר</button><button id="importBook">ייבוא ספר שירים</button><button id="srcOpen">דפי מקור</button></span></div>
+    <div class="pastebox" id="pasteBox" hidden>
+      <label>הדביקו כאן את השיר<textarea id="pText" spellcheck="false" maxlength="60000" placeholder="שם השיר - האמן&#10;&#10;Am          G&#10;שורה ראשונה של השיר"></textarea></label>
+      <div class="r">
+        <label>שם השיר<input id="pTitle" autocomplete="off" maxlength="120"></label>
+        <label>אמן<input id="pArtist" autocomplete="off" maxlength="120"></label>
+      </div>
+      <p class="hint">שורת אקורדים מעל שורת מילים — האקורדים נכנסים למקומם מעל המילה. אפשר גם להדביק ChordPro, <code>[Am]</code> בתוך השורה. שורה כמו <code>פזמון:</code> הופכת לכותרת קטע, ו־<code>קאפו 2</code> לשדה הקאפו.</p>
+      <p class="hint" id="pNote" role="status"></p>
+      <div class="r">
+        <button type="button" class="btn" id="pCancel">ביטול</button>
+        <button type="button" class="btn red" id="pAdd">הוספה לאתר</button>
+      </div>
+    </div>
     <ul class="list" id="list"></ul>
   </aside>
   <section class="sheetwrap" id="wrap">
