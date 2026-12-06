@@ -555,7 +555,11 @@ function render(text, n, nm, used, fix){
         out.push(`<div class="pairs"><div class="pair"><div class="cl">${chordSpans(line,n,nm,used)}</div><div class="ly">${esc(nx)}</div></div></div>`); i++;
       } else {
         const row = line.includes('|') ? barsHtml(line,n,nm,used) : `<div class="cl" dir="ltr">${chordSpans(line,n,nm,used)}</div>`;
-        out.push(fix ? `<div class="instr" data-instr="${i}" role="button" tabindex="0" title="עריכת הקטע">${row}</div>` : row);
+        /* Outside the fixing mode the row is only read, so the way into the
+           bars is a button of its own and never a tap on the chords. */
+        out.push(fix
+          ? `<div class="instr" data-instr="${i}" role="button" tabindex="0" title="עריכת הקטע">${row}</div>`
+          : `<div class="barsrow">${row}<button type="button" class="baredit" data-bars="${i}" title="עריכת התיבות" aria-label="עריכת התיבות">✎</button></div>`);
       }
       continue;
     }
@@ -691,6 +695,30 @@ function barRow(raw){
   if(!/(:?\|\|?)$/.test(core)) core += ' |';
   core = core.replace(/\s*(\|\|:|\|:|:\|\||:\||\|\||\|)\s*/g, ' $1 ').trim();
   return core + (times && +times > 1 ? ' x' + times : '');
+}
+/* The row the cursor stands in, so a button works on that row alone. */
+function barsCursor(){
+  const box = $('#inBars'), rows = box.value.split('\n');
+  let at = 0, i = 0;
+  for(; i < rows.length; i++){
+    if(box.selectionStart <= at + rows[i].length) break;
+    at += rows[i].length + 1;
+  }
+  return {box, rows, i: Math.min(i, rows.length - 1), at};
+}
+/* "Cm Bb" and "| Cm | Bb |" are two bars; "| Cm Bb |" is one they share. */
+function barsJoin(one){
+  const {box, rows, i} = barsCursor();
+  const row = rows[i]; if(row === undefined || !row.trim()) return;
+  const rp = row.match(/\s*(?:\(?\s*[xX×]\s*(\d+)\s*\)?|(\d+)\s*[xX×])\s*$/);
+  const times = rp ? (rp[1] || rp[2]) : '';
+  const core = (rp ? row.slice(0, rp.index) : row).replace(/\|/g, ' ').trim().replace(/\s+/g, ' ');
+  if(!core) return;
+  rows[i] = (one ? '| ' + core + ' |' : '| ' + core.split(' ').join(' | ') + ' |')
+    + (times && +times > 1 ? ' x' + times : '');
+  box.value = rows.join('\n');
+  let pos = 0; for(let j = 0; j < i; j++) pos += rows[j].length + 1;
+  box.focus(); box.setSelectionRange(pos, pos + rows[i].length);
 }
 function saveInstr(e){
   e.preventDefault();
@@ -1071,8 +1099,12 @@ function openEditor(){
   $('#edKey').value = c.k||''; $('#edCapo').value = c.capo||''; $('#edText').value = c.t||'';
   $('#edText').style.direction = s.lang==='en'?'ltr':'rtl'; $('#edText').style.textAlign = s.lang==='en'?'left':'right';
   $('#edReset').hidden = !(SEED[s.id] && localCharts[s.id]);
-  /* Only a song added in this browser can go; the band's library stays put. */
-  $('#edDrop').hidden = !added.some(a=>a.id === s.id);
+  /* Only a song added in this browser can be renamed or go; the band's
+     library keeps the names everyone shares. */
+  const mine = added.some(a=>a.id === s.id);
+  $('#edDrop').hidden = !mine;
+  $('#edNames').hidden = !mine;
+  $('#edName').value = s.title || ''; $('#edBy').value = s.artist || '';
   $('#ed').showModal();
 }
 async function saveChart(e){
@@ -1082,8 +1114,18 @@ async function saveChart(e){
   const next = {...localCharts, [id]:doc};
   if(!LS.set('charts',next)) return;
   localCharts = next;
+  /* A song added here can also be set right: its name, and who sings it. */
+  let renamed = false;
+  if(!$('#edNames').hidden){
+    const title = $('#edName').value.trim().slice(0,120), artist = $('#edBy').value.trim().slice(0,120);
+    const song = added.find(a=>a.id === id);
+    if(song && title && (title !== song.title || artist !== song.artist)){
+      const songs = added.map(a=>a.id === id ? {...a, title, artist, lang: HEB.test(title + artist + t) ? 'he' : 'en'} : a);
+      if(LS.set('songs', songs)){ added = songs; renamed = true; }
+    }
+  }
   $('#ed').close();
-  toast('דף הנגינה נשמר בדפדפן הזה');
+  toast(renamed ? 'השיר נשמר עם השם החדש' : 'דף הנגינה נשמר בדפדפן הזה');
   drawSheet(true); drawList();
 }
 async function resetChart(){
@@ -1153,6 +1195,7 @@ document.addEventListener('click', e=>{
     fxName: fixRename, fxDel: fixDelete, fxFlip: fixFlip, fxUndo: fixUndoLast, fxExport: exportFixes,
     chCancel(){ chPending = null; $('#chDlg').close(); },
     inCancel(){ instrAt = null; $('#inDlg').close(); }, inDel: deleteInstr,
+    inJoin(){ barsJoin(true); }, inSplit(){ barsJoin(false); },
     spU(){ nudgeSpeed(1); }, spD(){ nudgeSpeed(-1); },
     dgT(){ st.diag=!st.diag; drawSheet(true); }, twoT(){ st.two=!st.two; drawSheet(true); },
     jamT(){ toggleJam(s); }, edit: openEditor,
@@ -1218,6 +1261,8 @@ $('#chForm').addEventListener('submit', e=>{ e.preventDefault(); submitChord(); 
 $('#inForm').addEventListener('submit', saveInstr);
 $('#sheet').addEventListener('keydown', e=>{ const r = st.fix && e.key==='Enter' && e.target.closest('.instr'); if(r){ e.preventDefault(); openInstr({edit:+r.dataset.instr}); } });
 $('#sheet').addEventListener('click', e=>{
+  const be = e.target.closest('.baredit');
+  if(be) return openInstr({edit:+be.dataset.bars});
   if(!st.fix || e.target.closest('button,a,summary')) return;
   if(fixDragged){ fixDragged = false; return; }
   const ir = e.target.closest('.instr'); if(ir) return openInstr({edit:+ir.dataset.instr});

@@ -47,6 +47,10 @@
 
 <dialog id="ed"><form class="dlg" id="edForm">
   <h2 id="edTitle">עריכת אקורדים</h2>
+  <div class="r" id="edNames" hidden>
+    <label>שם השיר<input id="edName" autocomplete="off" maxlength="120"></label>
+    <label>אמן<input id="edBy" autocomplete="off" maxlength="120"></label>
+  </div>
   <div class="r">
     <label>סולם<input id="edKey" placeholder="למשל Am"></label>
     <label>קאפו<input id="edCapo" type="number" min="0" max="11" placeholder="0"></label>
@@ -66,7 +70,8 @@
   <label>שם הקטע<input id="inName" autocomplete="off" maxlength="40" placeholder="סולו"></label>
   <div class="chips"><button type="button" class="chip" data-nm="פתיחה">פתיחה</button><button type="button" class="chip" data-nm="סולו">סולו</button><button type="button" class="chip" data-nm="מעבר">מעבר</button><button type="button" class="chip" data-nm="סיום">סיום</button></div>
   <label>אקורדים בתיבות<textarea id="inBars" dir="ltr" rows="4" spellcheck="false" autocapitalize="characters" placeholder="Am G | F E | Am | Am x2"></textarea></label>
-  <p class="hint">קו <code>|</code> מפריד בין תיבות, וכמה אקורדים בין שני קווים חולקים תיבה. בלי קווים, כל אקורד הוא תיבה. <code>x2</code> בסוף שורה מסמן חזרה. כל שורה היא שורת תיבות.</p>
+  <div class="chips"><button type="button" class="chip" id="inJoin">| Cm Bb | תיבה אחת לשורה</button><button type="button" class="chip" id="inSplit">| Cm | Bb | תיבה לכל אקורד</button></div>
+  <p class="hint">הכפתורים עובדים על השורה שהסמן עומד בה. קו <code>|</code> מפריד בין תיבות, וכמה אקורדים בין שני קווים חולקים תיבה. בלי קווים, כל אקורד הוא תיבה. <code>x2</code> בסוף שורה מסמן חזרה. כל שורה היא שורת תיבות.</p>
   <div class="r" style="justify-content:flex-end;flex:none">
     <button type="button" class="btn" id="inDel" hidden>מחיקת הקטע</button>
     <button type="button" class="btn" id="inCancel">ביטול</button>
