@@ -31,8 +31,8 @@
       </div>
       <p class="hint">שורת אקורדים מעל שורת מילים — האקורדים נכנסים למקומם מעל המילה. אפשר גם להדביק ChordPro, <code>[Am]</code> בתוך השורה. שורה כמו <code>פזמון:</code> הופכת לכותרת קטע, ו־<code>קאפו 2</code> לשדה הקאפו.</p>
       <p class="hint" id="pNote" role="status"></p>
-      <label class="flip" id="pFlipRow" hidden><input type="checkbox" id="pFlip"><span>האקורדים יצאו הפוך — להפוך את הכיוון</span></label>
       <div class="prev" id="pPrev" hidden></div>
+      <label class="flip" id="pFlipRow" hidden><input type="checkbox" id="pFlip"><span>האקורדים למעלה לא במקום? להפוך את הכיוון</span></label>
       <div class="r">
         <button type="button" class="btn" id="pCancel">ביטול</button>
         <button type="button" class="btn red" id="pAdd">הוספה לאתר</button>
@@ -55,6 +55,7 @@
   <p class="hint">אפשר להדביק דף שיר שיש לכם רשות להשתמש בו (שורת אקורדים מעל שורת מילים), או לכתוב בפורמט ChordPro: <code>[Am]שורה של [G]שיר</code>. שורה שמתחילה ב-<code>#</code> היא כותרת קטע, למשל <code># פזמון</code>. תיבות: <code>| Am | C | G |</code></p>
   <div class="r" style="justify-content:flex-end;flex:none">
     <button type="button" class="btn" id="edReset" hidden>שחזור דף השיר ההתחלתי</button>
+    <button type="button" class="btn" id="edDrop" hidden>מחיקת השיר מהדפדפן</button>
     <button type="button" class="btn" id="edCancel">ביטול</button>
     <button type="submit" class="btn red">שמירה</button>
   </div>

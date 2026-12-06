@@ -397,9 +397,35 @@ function pasteMerge(chordRow, lyric, flip) {
   return out;
 }
 
+/* Which way the sheet was written, read off the chords' own columns. Whoever
+   wrote it put each chord at the start of the word it is sung on: in a sheet
+   written right to left that is the word's own first letter, and in one drawn
+   from the left edge backwards it is the column the word ends at, counted from
+   the right. Whichever set of columns the chords sit on is the one it was
+   written against. */
+function pasteDirection(lines) {
+  let forward = 0, back = 0;
+  const near = (set, c) => set.has(c) || set.has(c - 1) || set.has(c + 1);
+  for (let i = 0; i < lines.length - 1; i++) {
+    const row = lines[i], lyric = (lines[i + 1] || '').replace(/\s+$/, '');
+    if (!chordLine(row) || /\|/.test(row) || !HEB.test(lyric)) continue;
+    if (chordLine(lyric) || /\[[^\]]+\]/.test(lyric)) continue;
+    const L = lyric.length, starts = new Set(), ends = new Set();
+    for (const w of lyric.matchAll(/\S+/g)) { starts.add(w.index); ends.add(L - w.index - w[0].length); }
+    for (const m of row.matchAll(/\S+/g)) {
+      const name = m[0].replace(/^[|(:]+|[|):]+$/g, '');
+      if (!name || FILL.test(name) || !isChord(name)) continue;
+      if (near(starts, m.index)) forward++;
+      if (near(ends, m.index)) back++;
+    }
+  }
+  return back > forward;
+}
+
 function pastedSong(raw, flip) {
   const lines = String(raw || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n')
     .replace(/\t/g, '    ').split('\n');
+  if (flip === undefined) flip = pasteDirection(lines);
   let title = '', artist = '', k = '', capo = 0;
   const body = [];
   /* Blank lines are the song's own spacing, but two in a row are the paste's. */
@@ -447,7 +473,7 @@ function pastedSong(raw, flip) {
   return {
     title, artist, k, capo, t,
     lang: HEB.test(t + title) ? 'he' : 'en',
-    rtl: HEB.test(t),
+    rtl: HEB.test(t), flip: !!flip,
     chords: (t.match(/\[[^\]]+\]/g) || []).length,
     lines: t.split('\n').filter(l => l.trim()).length
   };
@@ -1015,6 +1041,8 @@ function openEditor(){
   $('#edKey').value = c.k||''; $('#edCapo').value = c.capo||''; $('#edText').value = c.t||'';
   $('#edText').style.direction = s.lang==='en'?'ltr':'rtl'; $('#edText').style.textAlign = s.lang==='en'?'left':'right';
   $('#edReset').hidden = !(SEED[s.id] && localCharts[s.id]);
+  /* Only a song added in this browser can go; the band's library stays put. */
+  $('#edDrop').hidden = !added.some(a=>a.id === s.id);
   $('#ed').showModal();
 }
 async function saveChart(e){
@@ -1035,6 +1063,20 @@ async function resetChart(){
   localCharts = next;
   $('#ed').close();
   drawSheet(true); drawList();
+}
+
+function dropSong(){
+  const s = all().find(x=>x.id === st.cur);
+  if(!s || !added.some(a=>a.id === s.id)) return;
+  if(!confirm(`למחוק את "${s.title}" מהדפדפן הזה? דף הנגינה שלו יימחק איתו.`)) return;
+  const songs = added.filter(a=>a.id !== s.id);
+  const charts = {...localCharts}; delete charts[s.id];
+  if(!LS.set('songs', songs) || !LS.set('charts', charts)) return;
+  added = songs; localCharts = charts;
+  $('#ed').close();
+  st.cur = null; location.hash = '';
+  drawSheet(true); drawList();
+  toast('השיר נמחק מהדפדפן הזה');
 }
 
 /* ---------- misc ---------- */
@@ -1100,7 +1142,7 @@ document.addEventListener('click', e=>{
     zmU(){ st.zoom=Math.min(2.5, st.zoom+.5); drawSource(); }, zmD(){ st.zoom=Math.max(1, st.zoom-.5); drawSource(); },
     doneImport(){ $('#book').close(); },
     rand: randomSong, newSong(){ $('#nsForm').reset(); $('#ns').showModal(); },
-    edCancel(){ $('#ed').close(); }, nsCancel(){ $('#ns').close(); }, edReset: resetChart,
+    edCancel(){ $('#ed').close(); }, nsCancel(){ $('#ns').close(); }, edReset: resetChart, edDrop: dropSong,
   };
   if(act[id]) act[id]();
 });
@@ -1200,8 +1242,10 @@ function pasteToggle(open){
   $('#pasteOpen').setAttribute('aria-expanded', String(open));
   if(open) $('#pText').focus();
 }
+let pasteChose = false;   /* the direction is guessed until the reader says otherwise */
 function pasteRead(){
-  const parsed = pastedSong($('#pText').value, $('#pFlip').checked);
+  const parsed = pastedSong($('#pText').value, pasteChose ? $('#pFlip').checked : undefined);
+  if(!pasteChose) $('#pFlip').checked = parsed.flip;
   $('#pTitle').placeholder = parsed.title || 'שם השיר';
   $('#pArtist').placeholder = parsed.artist || 'אמן';
   const note = $('#pNote');
@@ -1227,8 +1271,12 @@ function pasteAdd(){
   if(!parsed.t) return say('אין כאן עדיין שיר להדביק.');
   if(!title) return say('צריך שם לשיר.');
   /* A song already in the library gets the page; only a new name becomes a new song. */
+  /* "שולי רנד" and "שולי רנד ואבי אוחיון" are the same song's singer, so the
+     page joins the song already in the library instead of standing beside it. */
+  const kin = (a, b) => { a = norm(a || ''); b = norm(b || '');
+    return !a || !b || a === b || a.includes(b) || b.includes(a); };
   const named = all().filter(s=>norm(s.title) === norm(title));
-  const matches = artist ? named.filter(s=>norm(s.artist) === norm(artist)) : named;
+  const matches = artist ? named.filter(s=>kin(s.artist, artist)) : named;
   let id = matches.length === 1 ? matches[0].id : null;
   const fresh = !id;
   if(!id){
@@ -1243,6 +1291,7 @@ function pasteAdd(){
   localCharts = charts;
   $('#pText').value = ''; $('#pTitle').value = ''; $('#pArtist').value = '';
   $('#pPrev').hidden = true; $('#pPrev').innerHTML = ''; $('#pFlipRow').hidden = true;
+  $('#pFlip').checked = false; pasteChose = false;
   note.textContent = ''; note.classList.remove('bad');
   pasteToggle(false);
   st.tab='lib'; st.q=''; $('#q').value='';
@@ -1253,7 +1302,7 @@ $('#pasteOpen').addEventListener('click', ()=>pasteToggle($('#pasteBox').hidden)
 $('#pCancel').addEventListener('click', ()=>{ $('#pText').value=''; $('#pNote').textContent=''; pasteRead(); pasteToggle(false); });
 $('#pAdd').addEventListener('click', pasteAdd);
 $('#pText').addEventListener('input', pasteRead);
-$('#pFlip').addEventListener('change', pasteRead);
+$('#pFlip').addEventListener('change', ()=>{ pasteChose = true; pasteRead(); });
 
 function parseSongbook(text, fallbackTitle) {
   const entries = [];

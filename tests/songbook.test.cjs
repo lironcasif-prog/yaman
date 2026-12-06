@@ -307,7 +307,7 @@ test('a Hebrew sheet written in a left-to-right editor is turned around', () => 
   assert.equal(pastedSong(row + '\n' + lyric, true).t,
     '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
   /* Without the turn the same text reads the other way, as it did before. */
-  assert.equal(pastedSong(row + '\n' + lyric).t,
+  assert.equal(pastedSong(row + '\n' + lyric, false).t,
     '[Bb]אהובת[Eb]י פת[Bb]חי את [Cm]הדלת');
 });
 
@@ -315,4 +315,18 @@ test('turning a sheet around leaves its English lines and its bars alone', () =>
   const pastedSong = loadPaste();
   const out = pastedSong(['G       D', 'I wrote this', '', '| Am | G |', 'שורה'].join('\n'), true);
   assert.equal(out.t, '[G]I wrote [D]this\n\n| Am | G |\nשורה');
+});
+
+test('the direction is read off the chords\u2019 own columns', () => {
+  const pastedSong = loadPaste();
+  const lyric = 'אהובתי פתחי את הדלת';
+  /* Written from the left edge backwards: Bb over "הדלת", Cm over "אהובתי". */
+  assert.equal(pastedSong('Bb   Eb  Bb   Cm\n' + lyric).t,
+    '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
+  /* Written right to left: the first chord of the line comes first. */
+  assert.equal(pastedSong('Cm     Bb   Eb Bb\n' + lyric).t,
+    '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
+  /* And a reader who says otherwise is obeyed. */
+  assert.equal(pastedSong('Cm     Bb   Eb Bb\n' + lyric, false).t,
+    '[Cm]אהובתי [Bb]פתחי [Eb]את [Bb]הדלת');
 });
