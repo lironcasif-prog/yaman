@@ -931,6 +931,82 @@ async function refreshSources(){
   const {songs, ids} = await SP.loadIndex();
   pkgSongs = songs; srcIds = new Set(ids); dropSourceCache();
 }
+/* ---------- a PDF chosen here, turned into source pages in this browser ---------- */
+/* The renderer is a megabyte and a half, so it is fetched the first time a PDF
+   is actually picked, and never on an ordinary visit. Nothing leaves the
+   browser: the file is read, drawn to a canvas and kept as an image. */
+let pdfLib = null;
+async function pdfRenderer(){
+  if(pdfLib) return pdfLib;
+  const m = await import('./vendor/pdf.min.mjs');
+  m.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', location.href).href;
+  pdfLib = m;
+  return m;
+}
+const PDF_MAX_WIDTH = 2200, PDF_MAX_PAGES = 200;
+async function pageImage(page){
+  const base = page.getViewport({scale:1});
+  const scale = Math.min(2, PDF_MAX_WIDTH / base.width);
+  const view = page.getViewport({scale});
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(view.width); canvas.height = Math.round(view.height);
+  await page.render({canvasContext: canvas.getContext('2d', {alpha:false}), viewport: view}).promise;
+  const blob = await new Promise(r=>canvas.toBlob(r, 'image/webp', 0.82));
+  canvas.width = canvas.height = 0;
+  return blob ? {type: blob.type, bytes: new Uint8Array(await blob.arrayBuffer())} : null;
+}
+/* The file name says which song the pages belong to, read the same way the
+   local tool reads it, so a page lands on the song the library already has. */
+async function pdfPackage(files, say){
+  const [{getDocument}, names] = await Promise.all([pdfRenderer(), import('./source-names.mjs')]);
+  const library = all().map(s=>({...s, kTitle:names.normKey(s.title), kArtist:names.normKey(s.artist||'')}));
+  const songs = [], sources = {}, bad = [];
+  let n = 0;
+  for(const f of files){
+    const stem = f.name.replace(/\.[^.]+$/, '');
+    say(`קורא את ${stem}… (${++n} מתוך ${files.length})`);
+    let task, doc;
+    try { task = getDocument({data: new Uint8Array(await f.arrayBuffer())}); doc = await task.promise; }
+    catch(e){ bad.push(stem); continue; }
+    const pages = [];
+    for(let p = 1; p <= Math.min(doc.numPages, PDF_MAX_PAGES); p++){
+      const page = await doc.getPage(p);
+      const img = await pageImage(page);
+      page.cleanup();
+      if(img) pages.push(img);
+    }
+    await task.destroy();   /* the reader is let go of, not the document */
+    if(!pages.length){ bad.push(stem); continue; }
+    let {title, artist} = names.parseName(stem);
+    const hit = names.matchLibrary(library, {title, artist}, stem);
+    if(hit) ({title, artist} = {title: hit.song.title, artist: hit.song.artist || ''});
+    else { const split = names.splitByKnownArtist(title, library); if(split) ({title, artist} = split); }
+    const id = 'pdf-' + Math.abs([...`${title}\u0000${artist}`].reduce((h,c)=>(h*31 + c.charCodeAt(0))|0, 7)).toString(36);
+    if(!songs.some(s=>s.id === id)) songs.push({id, title, artist, lang: names.langOf(title), plays:1});
+    sources[id] = (sources[id] || []).concat([{label: stem.slice(0,80) || 'דף מקור', start:0, end:0, pages}]);
+  }
+  return {songs, sources, bad, stats:{bad: bad.length, pages: Object.values(sources).reduce((a,d)=>a + d.reduce((b,x)=>b + x.pages.length, 0), 0)}};
+}
+async function importPdfs(files){
+  const out = $('#srcResult');
+  const say = m => { out.textContent = m; };
+  let pkg;
+  try { pkg = await pdfPackage(files, say); }
+  catch(e){ console.error('pdf import', e); out.textContent = 'לא הצלחתי לקרוא את הקבצים. ודאו שאלה קובצי PDF.'; return; }
+  stopScroll();
+  const own = new Set(pkgSongs.filter(x=>!baseIds.has(x.id)).map(x=>x.id));
+  const plan = SP.planImport(pkg, all().filter(x=>!own.has(x.id)), norm);
+  const ids = Object.keys(plan.sources);
+  if(!ids.length){ out.textContent = 'אף עמוד לא נשמר. שם הקובץ הוא שם השיר, למשל "ימי בנימינה - אהוד בנאי.pdf".'; return; }
+  await SP.addSome(plan);
+  await refreshSources();
+  const cnt = (n, one, many) => n===1 ? one : `${n} ${many}`;
+  out.textContent = `נשמרו בדפדפן ${cnt(pkg.stats.pages,'עמוד אחד','עמודים')} ${ids.length===1 ? 'לשיר אחד' : 'ל־' + ids.length + ' שירים'}`
+    + (plan.songs.length ? `, מהם ${cnt(plan.songs.length,'שיר חדש אחד','שירים חדשים')} בספרייה` : '')
+    + '. דפי המקור הקודמים נשארו.'
+    + (pkg.bad.length ? ` לא נקראו: ${pkg.bad.join(', ')}.` : '');
+  drawList(); if(st.cur) drawSheet(true);
+}
 async function importSources(files){
   const out = $('#srcResult');
   const objects = [];
@@ -1477,8 +1553,9 @@ $('#bookFiles').addEventListener('change', async e=>{
 $('#srcFiles').addEventListener('change', async e=>{
   const input=e.target, files=Array.from(input.files);
   if (!files.length) return;
-  input.disabled=true; $('#srcResult').textContent='קורא את החבילה…';
-  try { await importSources(files); $('#srcClear').hidden = !srcIds.size; }
+  const pdfs = files.filter(f=>/\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  input.disabled=true; $('#srcResult').textContent = pdfs.length ? 'קורא את הקבצים…' : 'קורא את החבילה…';
+  try { await (pdfs.length ? importPdfs(pdfs) : importSources(files)); $('#srcClear').hidden = !srcIds.size; }
   catch { $('#srcResult').textContent='שמירת דפי המקור נכשלה. בדקו את הקבצים ואת שטח האחסון בדפדפן.'; }
   finally { input.disabled=false; input.value=''; }
 });

@@ -27,7 +27,14 @@ Run the dependency-free tests with
 
 ## Local source pages
 
-**דפי מקור** in the library opens a picker for a local source package: the pages
+**דפי מקור** in the library takes PDFs straight from the device. The file name is
+the song — `ימי בנימינה - אהוד בנאי.pdf` — read by the same rules the local tool
+uses (`source-names.mjs`, shared by both), so a page lands on the song the library
+already has. Every page is drawn in the browser by the vendored pdf.js
+(`vendor/`, loaded only on the first PDF picked) and kept as a WebP image. A PDF
+joins the source pages already stored; it never replaces them.
+
+The same picker also takes a prepared package: the pages
 file (`{songId: [{label, start, end, pages: [base64 image]}]}`) together with the
 new-songs file (`[{id, title, artist, lang}]`), or one combined
 `{songs, pages}` file. Pages must be inline WebP, PNG or JPEG data; URLs are rejected.
@@ -40,7 +47,8 @@ new-songs file (`[{id, title, artist, lang}]`), or one combined
   On phones, side by side falls back to the source page.
 - New songs from the package join the library. A package song whose title and
   artist match an existing song is attached to that song instead.
-- Choosing a new package replaces the previous source pages. It never changes
+- Choosing a new *package* replaces the previous source pages, while a *PDF* is
+  added to them. Neither ever changes
   personal charts, imported charts or the setlist. Songs without a source keep
   the regular chart view.
 
@@ -115,6 +123,10 @@ It needs Word on the machine, reads each file read-only and writes nothing back
 to the originals.
 
 ### Making the source-page package from PDFs
+
+For a handful of PDFs, **דפי מקור** in the site reads them itself and this tool
+is not needed. It is for a whole folder at once, for scans, and for a song book
+split by a page map.
 
 `tools/pdf-to-source.mjs` turns chord-sheet PDFs (and PNG/JPEG/WebP scans) into
 that package. It runs on your machine and uploads nothing. Once, to fetch the

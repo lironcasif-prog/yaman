@@ -144,6 +144,21 @@
       await done(tx);
     } finally { db.close(); }
   }
+  /* One more source beside the ones already kept. A song written over again
+     keeps only the new pages, and every other song is left as it was. */
+  async function addSome(plan) {
+    const db = await open();
+    try {
+      const tx = db.transaction(['songs', 'sources'], 'readwrite');
+      const songs = tx.objectStore('songs'), sources = tx.objectStore('sources');
+      plan.songs.forEach(s => songs.put(s));
+      for (const [id, docs] of Object.entries(plan.sources)) {
+        sources.put({ id, docs: docs.map(d => ({ label: d.label, start: d.start, end: d.end,
+          pages: d.pages.map(p => new Blob([p.bytes], { type: p.type })) })) });
+      }
+      await done(tx);
+    } finally { db.close(); }
+  }
   async function loadIndex() {
     const db = await open();
     try {
@@ -168,5 +183,5 @@
     } finally { db.close(); }
   }
 
-  root.SourcePages = { parsePackage, planImport, decodePage, replaceAll, loadIndex, loadSource, clearAll };
+  root.SourcePages = { parsePackage, planImport, decodePage, replaceAll, addSome, loadIndex, loadSource, clearAll };
 })(typeof window !== 'undefined' ? window : globalThis);
